@@ -29,7 +29,12 @@ export default defineConfig({
         // `REAUTH_PATH` (src/lib/session.ts) is therefore denied: that one navigation has to reach
         // the edge so Access can answer with its login redirect, and the session comes back.
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/reauth/],
+        // `/reauth` is the app's own navigation to the edge, and `/cdn-cgi/` is Cloudflare's
+        // namespace: Access finishes every login at /cdn-cgi/access/authorized, which sets
+        // `CF_Authorization` and redirects back. A worker that answers *that* from the precache
+        // hands the browser the shell instead of the cookie, so the sign-in appears to do nothing
+        // and the banner returns — the loop this list exists to prevent, measured on iOS.
+        navigateFallbackDenylist: [/^\/api\//, /^\/reauth/, /^\/cdn-cgi\//],
         // No runtime caching at all. The API and the SSE stream are always live; the editor's own
         // autosaved draft lives in localStorage, not in a cache bucket.
         runtimeCaching: [],

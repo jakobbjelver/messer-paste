@@ -11,6 +11,10 @@
  * worker is told to keep its hands off (`navigateFallbackDenylist` in vite.config.ts): a real
  * navigation to it reaches the edge, Access redirects to its login, the cookie is set, and the
  * returned page reloads the app with a live session.
+ *
+ * The login's *last* hop is Cloudflare's own `/cdn-cgi/access/authorized`, and it must be denied the
+ * same way. A worker that answers it from the precache returns the shell where the edge would have
+ * set `CF_Authorization`, so the sign-in completes at the IdP and then silently does nothing.
  */
 export const REAUTH_PATH = "/reauth";
 
