@@ -1,13 +1,12 @@
 import { useState, type ComponentType } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { GearSix, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { ClipboardText, GearSix, MagnifyingGlass, X } from "@phosphor-icons/react";
 
 import { useTrailRecorder } from "@/components/back";
 
 import { AppShell, type NavItem } from "@/components/ui/app-shell";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { GlobalSearch } from "@/components/global-search";
-import { Mark } from "@/components/mark";
 import { SessionExpired } from "@/components/session-expired";
 import { LiveContext, useLiveEvents } from "@/hooks/use-live-events";
 import { useTheme } from "@/hooks/use-theme";
@@ -57,7 +56,7 @@ export function Shell() {
         <AppShell
           variant="topbar"
           container="default"
-          brand={{ name: "Messer Paste", mark: <Mark />, href: "/" }}
+          brand={{ name: "Messer Paste", mark: <ClipboardText weight="fill" />, href: "/" }}
           nav={isPublic ? [] : NAV}
           active={pathname}
           linkComponent={linkComponent}
