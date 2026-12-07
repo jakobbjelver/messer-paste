@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 # Build the Vite app first: the Go binary embeds web/app/dist, so `go build` fails without it.
-FROM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /src/web/app
 COPY web/app/package.json web/app/package-lock.json ./
 RUN npm ci
 COPY web/app/ ./
 RUN node scripts/gen-version.mjs && npm run build
 
-FROM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -17,13 +17,17 @@ COPY --from=web /src/web/app/dist ./web/app/dist
 ARG VERSION=dev
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+# Cross-compile for the image's target architecture: the build stage runs natively on
+# $BUILDPLATFORM, so a multi-arch publish compiles twice at native speed instead of
+# emulating the Go toolchain under qemu.
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w \
       -X main.version=${VERSION} \
       -X main.commit=${COMMIT} \
       -X main.built=${BUILD_DATE}" \
     -o /out/messer-paste ./cmd/messer-paste
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w \
       -X main.version=${VERSION} \
       -X main.commit=${COMMIT} \
