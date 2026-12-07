@@ -14,55 +14,10 @@ concurrency:
 
 jobs:
   check:
-    # Self-hosted: not billed, and immune to the monthly hosted-job cutoff.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-          cache: npm
-          cache-dependency-path: web/app/package-lock.json
-
-      - name: Web deps
-        working-directory: web/app
-        run: npm ci
-
-      - name: Web tests
-        working-directory: web/app
-        run: npm test --if-present
-
-      # The Go binary embeds web/dist; build it before vet/test/build.
-      - name: Web build
-        working-directory: web/app
-        run: npm run build
-
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
-
-      - name: Go vet
-        run: go vet ./...
-
-      - name: Go test
-        run: go test -race ./...
-
-      - name: Go build
-        run: CGO_ENABLED=0 go build ./cmd/messer-paste
-      # messer-ui conformance, source pass: colours, radii, icon set, type scale and fonts.
-      # No browser, no running app. It rides in this job because a job has a one-minute
-      # billing floor: as its own workflow a twelve-second check cost a full minute per push.
-      # The block-copy canary (a slower, drift-shaped check) is the weekly messer-ui workflow.
-      - uses: actions/checkout@v4
-        with:
-          repository: jakobbjelver/messer-ui
-          path: .messer-ui
-      - name: messer check (static)
-        run: node .messer-ui/scripts/check.mjs --app . --static
+    # One job: frontend install/test/build, gofmt, vet, go test -race, build and the
+    # messer-ui source pass. A job has a one-minute billing floor, so splitting these
+    # into separate jobs costs two extra billed minutes per push and buys nothing.
+    # The implementation lives in jakobbjelver/ci so twenty-three repos cannot drift apart.
+    uses: jakobbjelver/ci/.github/workflows/go-app.yml@main
+    with:
+      app: messer-paste
