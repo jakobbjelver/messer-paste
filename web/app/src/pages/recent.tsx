@@ -18,6 +18,7 @@ import { api, isSessionExpiredError, type PasteRow } from "@/api";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHead } from "@/components/page-head";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Loader } from "@/components/ui/loader";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InstallHint } from "@/components/install-hint";
@@ -95,31 +96,6 @@ function Snippet({ text }: { text: string }) {
         ),
       )}
     </span>
-  );
-}
-
-function SkeletonRow() {
-  return (
-    <div className={`flex flex-col gap-1.5 border-b border-[var(--border)] px-4 py-3 last:border-b-0 md:grid ${COLUMNS} md:items-center md:gap-4`}>
-      <span className="grid gap-1.5">
-        <span className="h-3.5 w-[46%] bg-[var(--surface-2)]" />
-        <span className="h-2.5 w-[64%] bg-[var(--surface-2)]" />
-      </span>
-      <span className="hidden h-3 w-12 bg-[var(--surface-2)] md:block" />
-      <span className="hidden h-3 w-10 bg-[var(--surface-2)] md:block" />
-      <span className="hidden h-3 w-14 bg-[var(--surface-2)] md:block" />
-      <span className="hidden h-3 w-10 justify-self-end bg-[var(--surface-2)] md:block" />
-    </div>
-  );
-}
-
-function SkeletonTable({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="border border-[var(--border)] bg-[var(--surface)]" aria-busy="true" aria-live="polite">
-      {Array.from({ length: rows }, (_, index) => (
-        <SkeletonRow key={index} />
-      ))}
-    </div>
   );
 }
 
@@ -222,7 +198,9 @@ export function RecentPage() {
       <InstallHint />
 
       {list.isLoading ? (
-        <SkeletonTable rows={6} />
+        <div className="grid min-h-[320px] place-items-center border border-[var(--border)] bg-[var(--surface)]">
+          <Loader label="Reading the archive" />
+        </div>
       ) : list.isError ? (
         <p className="text-sm text-[var(--destructive)]">
           {isSessionExpiredError(list.error)
@@ -296,12 +274,7 @@ export function RecentPage() {
               </span>
             </Link>
           ))}
-          {list.isFetchingNextPage ? (
-            <>
-              <SkeletonRow />
-              <SkeletonRow />
-            </>
-          ) : null}
+          {list.isFetchingNextPage ? <Loader className="py-6" label="Loading more" /> : null}
           <div ref={sentinel} className="grid h-10 place-items-center">
             {!list.hasNextPage && rows.length > 0 ? (
               <span className="text-[11px] tabular-nums text-[var(--text-3)]">
