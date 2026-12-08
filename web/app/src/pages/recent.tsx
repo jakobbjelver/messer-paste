@@ -156,15 +156,15 @@ export function RecentPage() {
   return (
     <PageContainer className="py-7">
       <PageHead
-        eyebrow={`${total} ${total === 1 ? "paste" : "pastes"}${search ? ` · ${took} ms` : ""}`}
+        eyebrow={list.data ? `${total} ${total === 1 ? "paste" : "pastes"}${search ? ` · ${took} ms` : ""}` : ""}
         title={search ? `Results for “${search}”` : "Recent"}
-        meta={
+        meta={list.data ? (
           <>
             <span>{bytes(stored)} stored</span>
             <span aria-hidden="true" className="text-[var(--text-3)]">·</span>
             <span>newest first</span>
           </>
-        }
+        ) : undefined}
         actions={
           rows.length > 0 ? (
             <Popover>
