@@ -77,6 +77,14 @@ function PasteImage({
       />
       <figcaption className="flex h-10 items-center gap-3 border-t border-[var(--border)] bg-[var(--surface)] pl-3 pr-2">
         <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--text-3)]">{file.name}</span>
+        {file.origin === "efficient" ? (
+          <span
+            className="shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)]"
+            title="Re-encoded to 2048 px before upload; the original resolution was not sent"
+          >
+            Efficient
+          </span>
+        ) : null}
         <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-3)]">
           {bytes(file.size)}
         </span>

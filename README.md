@@ -52,6 +52,8 @@ there instead of snapping to the default.
 | **Burn after reading** | one reveal, then the bytes are deleted on every device |
 | **Public links** | read-only host, optional password, optional view cap |
 | **Edit** | replace the text and the file set in place, same URL |
+| **One file, one request** | ten photos upload as ten requests with their own progress and retry, so a slow connection cannot fail the paste |
+| **Efficient photos** | a 2048 px JPEG in the browser, or the original — chosen per photo, marked on the photo, recorded on the row |
 | **Archive** | search titles, filenames and bodies, with the matching fragment |
 | **Live** | a new paste appears in every open tab without polling |
 | **Phone** | installable; the shell opens offline, the archive never lies |
@@ -90,6 +92,7 @@ served live at `/api/v1/openapi.json`.
 |---|---|---|
 | `GET` | `/api/v1/pastes` | page or search: `?q=&limit=&cursor=` |
 | `POST` | `/api/v1/pastes` | create — multipart, `Idempotency-Key` honoured |
+| `POST` | `/api/v1/uploads` | stage one file; a later create names its id with `upload=` |
 | `GET` | `/api/v1/pastes/{slug}` | detail; `409` for an unrevealed burn paste |
 | `PUT` | `/api/v1/pastes/{slug}` | replace; repeated `keep` ids retain files |
 | `DELETE` | `/api/v1/pastes/{slug}` | delete one |

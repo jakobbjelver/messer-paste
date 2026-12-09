@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,6 +69,12 @@ func (s *Server) createPaste(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	staged, stagedIDs, err := s.resolveStaged(fields)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	files = append(files, staged...)
 	auto := s.conf().AutoTitle
 	in := paste.CreateInput{
 		Title:      fields["title"],
@@ -91,6 +98,9 @@ func (s *Server) createPaste(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// The bytes are in the paste's own directory now, so the hopper's copy is finished with. On any
+	// failure above it stays, which is what makes "retry just this file" cheap.
+	s.dropStaged(stagedIDs)
 	body, err := json.Marshal(dtoPaste(p))
 	if err != nil {
 		s.fail(w, r, err)
@@ -108,6 +118,12 @@ func (s *Server) updatePaste(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	staged, stagedIDs, err := s.resolveStaged(fields)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	files = append(files, staged...)
 	auto := s.conf().AutoTitle
 	in := paste.UpdateInput{
 		Title:         fields["title"],
@@ -138,6 +154,7 @@ func (s *Server) updatePaste(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.dropStaged(stagedIDs)
 	writeJSON(w, http.StatusOK, dtoPaste(p))
 }
 
@@ -232,15 +249,40 @@ func (s *Server) revealPaste(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// countingBody counts what actually arrived. A parse failure is the only evidence a cut upload
+// leaves behind, so it is logged with the number of bytes the body delivered.
+type countingBody struct {
+	io.ReadCloser
+	n int64
+}
+
+func (c *countingBody) Read(p []byte) (int, error) {
+	n, err := c.ReadCloser.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
 // parse streams every part to a staging dir inside the content root. Fields are buffered (they are
 // small), files are never held in memory.
 func (s *Server) parse(w http.ResponseWriter, r *http.Request) (map[string]string, []paste.Incoming, func(), error) {
 	noop := func() {}
-	r.Body = http.MaxBytesReader(w, r.Body, s.conf().MaxPaste+(1<<20))
+	counted := &countingBody{ReadCloser: r.Body}
+	r.Body = http.MaxBytesReader(w, counted, s.conf().MaxPaste+(1<<20))
+	// Every failure here is logged with the bytes received: a truncated body is otherwise
+	// indistinguishable from a malformed request in the log, and that ambiguity cost a diagnosis.
+	fail := func(err error) error {
+		s.log.Warn("upload parse failed",
+			"path", r.URL.Path,
+			"bytes", counted.n,
+			"content_type", r.Header.Get("Content-Type"),
+			"err", err,
+		)
+		return mapLimit(err)
+	}
 
 	reader, err := r.MultipartReader()
 	if err != nil {
-		return nil, nil, noop, errBadRequest
+		return nil, nil, noop, fail(err)
 	}
 	tmp, err := s.tree.TempDir()
 	if err != nil {
@@ -259,7 +301,7 @@ func (s *Server) parse(w http.ResponseWriter, r *http.Request) (map[string]strin
 		}
 		if err != nil {
 			cleanup()
-			return nil, nil, noop, mapLimit(err)
+			return nil, nil, noop, fail(err)
 		}
 
 		if part.FileName() == "" {
@@ -267,10 +309,10 @@ func (s *Server) parse(w http.ResponseWriter, r *http.Request) (map[string]strin
 			part.Close()
 			if err != nil {
 				cleanup()
-				return nil, nil, noop, mapLimit(err)
+				return nil, nil, noop, fail(err)
 			}
 			name := part.FormName()
-			if name == "keep" && fields[name] != "" {
+			if (name == "keep" || name == "upload") && fields[name] != "" {
 				fields[name] += "," + string(raw)
 			} else {
 				fields[name] = string(raw)
@@ -291,7 +333,7 @@ func (s *Server) parse(w http.ResponseWriter, r *http.Request) (map[string]strin
 		part.Close()
 		if err != nil {
 			cleanup()
-			return nil, nil, noop, mapLimit(err)
+			return nil, nil, noop, fail(err)
 		}
 		if size > s.conf().MaxFile {
 			cleanup()
@@ -320,6 +362,14 @@ func mapLimit(err error) error {
 	var limit *http.MaxBytesError
 	if errors.As(err, &limit) {
 		return paste.ErrTooLarge
+	}
+	// A body that ends before its last part is a cut connection — a phone that lost its uplink or an
+	// edge that closed the request at its own timeout — and it must not be reported as a malformed
+	// request. The parse error itself only exists as text, so both shapes are matched here.
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.Canceled) ||
+		strings.Contains(err.Error(), "unexpected EOF") ||
+		strings.Contains(err.Error(), "malformed MIME header") {
+		return paste.ErrUploadCut
 	}
 	return errBadRequest
 }

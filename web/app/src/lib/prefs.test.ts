@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseWrap } from "./prefs";
+import { parsePhotoView, parseWrap } from "./prefs";
 
 describe("parseWrap", () => {
   it("prefers what was stored", () => {
@@ -12,5 +12,14 @@ describe("parseWrap", () => {
     expect(parseWrap(null, true)).toBe(true);
     expect(parseWrap(null, false)).toBe(false);
     expect(parseWrap("junk", false)).toBe(false);
+  });
+});
+
+describe("parsePhotoView", () => {
+  it("defaults to compact, which is what ten photos need", () => {
+    expect(parsePhotoView(null)).toBe("compact");
+    expect(parsePhotoView("junk")).toBe("compact");
+    expect(parsePhotoView("preview")).toBe("preview");
+    expect(parsePhotoView("compact")).toBe("compact");
   });
 });

@@ -12,6 +12,8 @@ export type PasteFile = {
   height?: number;
   /** Derivative widths the server actually holds, ascending. */
   thumbs?: number[];
+  /** "efficient" when the browser re-encoded the photo before upload; absent for an original. */
+  origin?: string;
 };
 
 export type Match = { field: "title" | "files" | "text"; snippet: string };
@@ -62,6 +64,7 @@ type WireFile = {
   width?: number;
   height?: number;
   thumbs?: number[];
+  origin?: string;
 };
 type WireMatch = { field: Match["field"]; snippet: string };
 type WirePaste = {
@@ -141,33 +144,46 @@ function toDetail(wire: WirePaste): PasteDetail {
   };
 }
 
+/**
+ * One envelope, one parser. The app's own shape is `{"error":{"code":…}}`; Cloudflare Access answers
+ * a refused call with `{"error":"invalid_token","error_description":…}` — a string, not an object —
+ * and an edge error (a 524 page) is not JSON at all, which is why the fallback is a code, never a
+ * crash.
+ */
+export function errorFrom(status: number, body: unknown, fallback = ""): ApiError {
+  let code = "E_INTERNAL";
+  let message = fallback;
+  let field: string | undefined;
+  try {
+    const envelope = body as
+      | { error?: { code?: string; message?: string; field?: string } | string; error_description?: string }
+      | null;
+    const flat = typeof envelope?.error === "string" ? envelope.error : undefined;
+    if (flat) {
+      code = flat;
+      message = envelope?.error_description || flat;
+    } else if (envelope?.error && typeof envelope.error === "object") {
+      if (envelope.error.code) code = envelope.error.code;
+      if (envelope.error.message) message = envelope.error.message;
+      if (envelope.error.field) field = envelope.error.field;
+    }
+  } catch {
+    /* not JSON */
+  }
+  if (status === 401 && code === "invalid_token") markSessionExpired();
+  return new ApiError(status, code, message, field);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
-    let code = "E_INTERNAL";
-    let message = res.statusText;
-    let field: string | undefined;
+    let body: unknown = null;
     try {
-      const body = (await res.json()) as {
-        // The app's own shape is `{"error":{"code":…}}`; Cloudflare Access answers a refused call
-        // with `{"error":"invalid_token","error_description":…}` — a string, not an object.
-        error?: { code?: string; message?: string; field?: string } | string;
-        error_description?: string;
-      };
-      const flat = typeof body?.error === "string" ? body.error : undefined;
-      if (flat) {
-        code = flat;
-        message = body.error_description || flat;
-      } else if (body?.error && typeof body.error === "object") {
-        if (body.error.code) code = body.error.code;
-        if (body.error.message) message = body.error.message;
-        if (body.error.field) field = body.error.field;
-      }
+      body = await res.json();
     } catch {
       /* not JSON */
     }
-    if (res.status === 401 && code === "invalid_token") markSessionExpired();
-    throw new ApiError(res.status, code, message, field);
+    throw errorFrom(res.status, body, res.statusText);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -243,6 +259,7 @@ export type AppConfig = {
   expiry_choices: ExpiryChoice[];
   recent_page_size: number;
   search_min_chars: number;
+  photo_quality: "efficient" | "original";
   limits: { text: number; file: number; paste: number; burn: number; files: number };
 };
 

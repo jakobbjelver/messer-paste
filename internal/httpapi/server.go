@@ -110,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 		api.Get("/pastes", s.listPastes)
 		api.Post("/pastes", s.createPaste)
 		api.Delete("/pastes", s.purgePastes)
+		api.Post("/uploads", s.stageUpload)
 		api.Get("/events", s.events)
 		api.Get("/config", s.config)
 		api.Get("/settings", s.getSettings)
@@ -211,6 +212,8 @@ var messages = map[string]string{
 	"E_READ_ONLY":           "This paste is frozen.",
 	"E_PINNED":              "That setting comes from the environment.",
 	"E_INTERNAL":            "Something went wrong.",
+	"E_UPLOAD_CUT":          "The upload was cut off before it finished.",
+	"E_UPLOAD_GONE":         "That upload expired before the paste was saved — attach the file again.",
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {
@@ -247,6 +250,11 @@ func statusFor(err error) (int, string) {
 		return http.StatusRequestEntityTooLarge, "E_TEXT_TOO_LARGE"
 	case errors.Is(err, paste.ErrUnavailable):
 		return http.StatusServiceUnavailable, "E_CONTENT_UNAVAILABLE"
+	case errors.Is(err, paste.ErrUploadCut):
+		// 408, not 400: the request was well formed and the connection was not.
+		return http.StatusRequestTimeout, "E_UPLOAD_CUT"
+	case errors.Is(err, paste.ErrUploadGone):
+		return http.StatusGone, "E_UPLOAD_GONE"
 	case errors.Is(err, paste.ErrInvalid), errors.Is(err, errBadRequest):
 		return http.StatusBadRequest, "E_INVALID"
 	default:

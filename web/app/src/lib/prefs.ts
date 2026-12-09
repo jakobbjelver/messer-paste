@@ -13,3 +13,13 @@ export function parseWrap(raw: string | null, narrow: boolean): boolean {
   if (raw === "0") return false;
   return narrow;
 }
+
+/** How the composer's photos are laid out: compact cards, or one preview per row. */
+export const PHOTO_VIEW_KEY = "mpaste:photoView";
+
+export type PhotoView = "compact" | "preview";
+
+/** Compact is the default: ten photos should not be ten full-width boxes. */
+export function parsePhotoView(raw: string | null): PhotoView {
+  return raw === "preview" ? "preview" : "compact";
+}

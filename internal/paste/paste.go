@@ -17,6 +17,13 @@ var (
 	ErrUnavailable = errors.New("content_unavailable")
 	ErrInvalid     = errors.New("invalid")
 	ErrLocked      = errors.New("locked")
+	// ErrUploadCut is a body that ended before its last part: a phone whose connection died, an edge
+	// that closed the request at its own timeout. It is not a malformed request and must not be
+	// reported as one.
+	ErrUploadCut = errors.New("upload_cut")
+	// ErrUploadGone is a staged upload that is no longer there: swept after its day, or a draft that
+	// was saved on a machine that never sent the bytes. The client's move is to send that file again.
+	ErrUploadGone = errors.New("upload_gone")
 )
 
 type Paste struct {
@@ -59,9 +66,22 @@ type File struct {
 	// Thumbs lists the derivative widths that exist for this file. A client builds its srcset from
 	// this, never from the widths it wishes existed.
 	Thumbs []int `json:"thumbs,omitempty"`
+	// Origin says how the bytes arrived: "efficient" when the browser re-encoded the photo to a
+	// 2048 px long edge before upload, empty for everything else (an original, or a non-photo). The
+	// absence is the default and prints nothing — only a downgraded copy is worth marking.
+	Origin string `json:"origin,omitempty"`
 
 	Rel  string `json:"-"`
 	Sort int    `json:"-"`
+}
+
+// NormalizeOrigin keeps the one value a row may carry. A client saying "original" stores nothing:
+// the column marks the exception, not the rule.
+func NormalizeOrigin(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), "efficient") {
+		return "efficient"
+	}
+	return ""
 }
 
 const (

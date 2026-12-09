@@ -19,8 +19,10 @@ type Storage struct {
 }
 
 func NewStorage(root string) (*Storage, error) {
-	if err := os.MkdirAll(filepath.Join(root, ".tmp"), 0o755); err != nil {
-		return nil, err
+	for _, dir := range []string{".tmp", ".staging"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			return nil, err
+		}
 	}
 	return &Storage{root: root}, nil
 }
@@ -110,7 +112,7 @@ func (s *Storage) Slugs() ([]string, error) {
 	}
 	out := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == ".tmp" {
+		if !entry.IsDir() || entry.Name() == ".tmp" || entry.Name() == ".staging" {
 			continue
 		}
 		if ValidateSlug(entry.Name()) {

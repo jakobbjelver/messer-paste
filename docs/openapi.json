@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Messer Paste",
-    "version": "0.2.0",
-    "description": "Single-user pastebin. Text, images and files with expiry, burn-after-reading and SSE live updates. Machine clients authenticate with a bearer token from a 0600 file, or a service token for the proxy in front."
+    "version": "0.7.0",
+    "description": "Single-user pastebin. Text, images and files with expiry, burn-after-reading and SSE live updates. Machine clients authenticate with a bearer token from a 0600 file, or a service token for the proxy in front. A browser stages each file on its own (POST /api/v1/uploads) and then creates the paste from ids, so one slow upload cannot fail the whole paste."
   },
   "servers": [
     {
@@ -53,6 +53,12 @@
               "type": "integer"
             },
             "description": "derivative widths available via ?w="
+          },
+          "origin": {
+            "enum": [
+              "efficient"
+            ],
+            "description": "present only when the browser re-encoded the photo before upload"
           }
         }
       },
@@ -197,6 +203,36 @@
             }
           }
         }
+      },
+      "Staged": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "16 hex characters; the handle POST /api/v1/pastes takes"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer",
+            "description": "pixel width in display orientation"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "origin": {
+            "enum": [
+              "efficient"
+            ]
+          }
+        }
       }
     }
   },
@@ -322,6 +358,10 @@
                   "max_views": {
                     "type": "integer",
                     "description": "0 or absent = no cap; public only"
+                  },
+                  "upload": {
+                    "type": "string",
+                    "description": "id from POST /api/v1/uploads. Repeat the field once per staged file; the paste request itself carries no bytes. A staged id that expired answers 410 E_UPLOAD_GONE."
                   }
                 }
               }
@@ -341,6 +381,26 @@
           },
           "413": {
             "description": "too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "the request body was cut off before it finished (408 E_UPLOAD_CUT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "a staged upload named by `upload` has expired (410 E_UPLOAD_GONE)",
             "content": {
               "application/json": {
                 "schema": {
@@ -407,6 +467,79 @@
         "responses": {
           "200": {
             "description": "updated"
+          },
+          "408": {
+            "description": "the request body was cut off before it finished (408 E_UPLOAD_CUT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "a staged upload named by `upload` has expired (410 E_UPLOAD_GONE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "expires_in": {
+                    "type": "integer",
+                    "description": "seconds; 0 = never"
+                  },
+                  "burn": {
+                    "type": "boolean"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "visibility": {
+                    "enum": [
+                      "private",
+                      "public"
+                    ]
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "min 8 chars; public only"
+                  },
+                  "max_views": {
+                    "type": "integer",
+                    "description": "0 or absent = no cap; public only"
+                  },
+                  "upload": {
+                    "type": "string",
+                    "description": "id from POST /api/v1/uploads. Repeat the field once per staged file; the paste request itself carries no bytes. A staged id that expired answers 410 E_UPLOAD_GONE."
+                  },
+                  "keep": {
+                    "type": "string",
+                    "description": "public id of a file to keep; repeat per file"
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -956,6 +1089,79 @@
           },
           "409": {
             "description": "E_PINNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads": {
+      "post": {
+        "summary": "stage one upload",
+        "description": "One file, one request. The bytes land in the server's hopper with metadata it measured itself; a later POST /api/v1/pastes names the id. Staged uploads expire after 24 hours, and an id is consumed by the paste that uses it.",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "origin": {
+                    "enum": [
+                      "efficient",
+                      "original"
+                    ],
+                    "description": "efficient = the browser re-encoded the photo to a 2048 px long edge before sending it"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "staged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Staged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no file, or more than one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "the body was cut off before it finished",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "larger than max_file_bytes",
             "content": {
               "application/json": {
                 "schema": {

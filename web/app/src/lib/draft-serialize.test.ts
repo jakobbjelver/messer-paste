@@ -38,4 +38,33 @@ describe("draft serialization", () => {
     const stored = storedFromDraft("ABC", { ...EMPTY, text: "x", files: [draft.files[1]] });
     expect(draftFromStored(stored, () => "blob:url").files[0].url).toBeUndefined();
   });
+
+  it("keeps a photo's quality and the id it already has in the hopper", () => {
+    const stored = storedFromDraft(
+      "ABC",
+      {
+        ...EMPTY,
+        text: "x",
+        photoQuality: "original",
+        files: [
+          {
+            key: "new-9",
+            name: "IMG_1.jpg",
+            mime: "image/jpeg",
+            size: 10,
+            file: new File(["x"], "IMG_1.jpg", { type: "image/jpeg" }),
+            quality: "efficient",
+            uploadId: "a1b2c3d4e5f60718",
+          },
+        ],
+      },
+      7000,
+    );
+    expect(stored.photoQuality).toBe("original");
+    const back = draftFromStored(stored, () => "blob:url");
+    expect(back.files[0].quality).toBe("efficient");
+    expect(back.files[0].uploadId).toBe("a1b2c3d4e5f60718");
+    // A file already in the hopper must not be sent again, and the card says so from the first paint.
+    expect(back.files[0].stage).toBe("staged");
+  });
 });

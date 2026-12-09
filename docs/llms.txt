@@ -22,6 +22,10 @@ volumes (`/data`, `/pastes`) and no authentication of its own.
 - `GET /api/v1/settings` — every deployment value with its default and the layer that set it.
 - Errors are `{"error":{"code","message"}}`; a listing is `?limit=&cursor=` with `next_cursor`.
 - `POST /pastes` honours `Idempotency-Key`: a retry returns the original paste.
+- `POST /uploads` stages **one** file (multipart `file`, optional `origin=efficient`) and answers the id a
+  later create names with a repeated `upload=<id>`; the paste request then carries no bytes, which is how
+  ten photos survive a slow uplink. Staged ids expire after 24 h and are consumed by the paste that uses
+  them (`410 E_UPLOAD_GONE` afterwards). A body cut off mid-part is `408 E_UPLOAD_CUT`, never a 400.
 - Recipes for every route: `docs/examples.md`.
 
 ## Invariants

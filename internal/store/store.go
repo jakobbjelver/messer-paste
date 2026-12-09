@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS files (
   sort      INTEGER NOT NULL,
   width     INTEGER NOT NULL DEFAULT 0,
   height    INTEGER NOT NULL DEFAULT 0,
-  thumbs    TEXT NOT NULL DEFAULT ''
+  thumbs    TEXT NOT NULL DEFAULT '',
+  origin    TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS burned (
@@ -169,6 +170,7 @@ func (s *Store) addFileColumns() error {
 		"width":     `ALTER TABLE files ADD COLUMN width INTEGER NOT NULL DEFAULT 0`,
 		"height":    `ALTER TABLE files ADD COLUMN height INTEGER NOT NULL DEFAULT 0`,
 		"thumbs":    `ALTER TABLE files ADD COLUMN thumbs TEXT NOT NULL DEFAULT ''`,
+		"origin":    `ALTER TABLE files ADD COLUMN origin TEXT NOT NULL DEFAULT ''`,
 	} {
 		if have[column] {
 			continue
@@ -285,7 +287,7 @@ func (s *Store) Get(ctx context.Context, slug string) (*paste.Paste, error) {
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, public_id, name, mime, size, rel, sort, width, height, thumbs FROM files WHERE paste_id = ? ORDER BY sort`, p.ID)
+		SELECT id, public_id, name, mime, size, rel, sort, width, height, thumbs, origin FROM files WHERE paste_id = ? ORDER BY sort`, p.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +295,7 @@ func (s *Store) Get(ctx context.Context, slug string) (*paste.Paste, error) {
 	for rows.Next() {
 		var f paste.File
 		var thumbs string
-		if err := rows.Scan(&f.ID, &f.PublicID, &f.Name, &f.Mime, &f.Size, &f.Rel, &f.Sort, &f.Width, &f.Height, &thumbs); err != nil {
+		if err := rows.Scan(&f.ID, &f.PublicID, &f.Name, &f.Mime, &f.Size, &f.Rel, &f.Sort, &f.Width, &f.Height, &thumbs, &f.Origin); err != nil {
 			return nil, err
 		}
 		f.Thumbs = paste.ParseThumbs(thumbs)
@@ -832,9 +834,9 @@ func insertFiles(ctx context.Context, tx *sql.Tx, pasteID int64, files []paste.F
 			return fmt.Errorf("file %q has no public id", file.Name)
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO files (paste_id, public_id, name, mime, size, rel, sort, width, height, thumbs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			INSERT INTO files (paste_id, public_id, name, mime, size, rel, sort, width, height, thumbs, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			pasteID, file.PublicID, file.Name, file.Mime, file.Size, file.Rel, file.Sort,
-			file.Width, file.Height, paste.ThumbList(file.Thumbs))
+			file.Width, file.Height, paste.ThumbList(file.Thumbs), file.Origin)
 		if err != nil {
 			return err
 		}

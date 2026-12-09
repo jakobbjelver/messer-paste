@@ -14,6 +14,7 @@ const base: DraftState = {
   clearPassword: false,
   maxViews: 0,
   files: [],
+  photoQuality: "efficient",
 };
 
 const draft = (patch: Partial<DraftState>): DraftState => ({ ...base, ...patch });

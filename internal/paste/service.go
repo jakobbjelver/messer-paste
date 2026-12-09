@@ -25,6 +25,9 @@ type Incoming struct {
 	Mime     string
 	TempPath string
 	Size     int64
+	// Origin is the one value a client may assert about how the bytes were produced: "efficient"
+	// when the browser re-encoded a photo before upload. It is normalized, never trusted.
+	Origin string
 }
 
 type CreateInput struct {
@@ -698,6 +701,12 @@ func (s *Service) Sweep(ctx context.Context, now int64) {
 	if len(slugs) > 0 {
 		s.log.Info("expired pastes", "count", len(slugs))
 	}
+	// Staged uploads belong to no paste, so nothing else ever deletes them. A day is long enough for
+	// a draft to be finished on another device; an upload that never wrote its metadata is junk after
+	// an hour.
+	if removed := s.tree.ExpireStaging(now, 24*time.Hour, time.Hour); removed > 0 {
+		s.log.Info("expired uploads", "count", removed)
+	}
 }
 
 type ReconcileResult struct {
@@ -802,12 +811,18 @@ func (s *Service) planFiles(in []Incoming, kept []File) ([]File, error) {
 		if strings.HasPrefix(mime, "image/") {
 			width, height = ImageSize(file.TempPath)
 		}
+		// A non-photo has no origin: only a photo can have been re-encoded before it arrived.
+		origin := ""
+		if strings.HasPrefix(mime, "image/") {
+			origin = NormalizeOrigin(file.Origin)
+		}
 		out = append(out, File{
 			Name:   name,
 			Mime:   mime,
 			Size:   file.Size,
 			Width:  width,
 			Height: height,
+			Origin: origin,
 			Rel:    fmt.Sprintf("files/%d-%s", start+index+1, name),
 			Sort:   start + index,
 		})

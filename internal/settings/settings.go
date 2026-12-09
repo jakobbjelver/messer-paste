@@ -117,6 +117,12 @@ var Defs = []Def{
 		Kind: KindBool, Default: true,
 	},
 	{
+		Key: "photo_default_quality", Env: "PHOTO_DEFAULT_QUALITY", Group: "Behaviour",
+		Label:       "Photo quality",
+		Description: "What a new photo is re-encoded to before upload — 2048 px, no EXIF. Any photo can still be sent as its original.",
+		Kind:        KindEnum, Default: "efficient", Choices: []string{"efficient", "original"},
+	},
+	{
 		Key: "copy_on_create", Env: "COPY_ON_CREATE", Group: "Behaviour",
 		Label: "Copy the link", Description: "Put the new URL on the clipboard after Create.",
 		Kind: KindBool, Default: true,

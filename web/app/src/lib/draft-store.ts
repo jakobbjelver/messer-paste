@@ -17,6 +17,11 @@ export type StoredFile = {
   height?: number;
   /** Derivative widths, for a file that already exists on the server. */
   thumbs?: number[];
+  /** How the photo is to be sent, and the id it already has in the hopper. */
+  quality?: "efficient" | "original";
+  uploadId?: string;
+  /** The server's note on how the stored bytes arrived ("efficient"), for a saved file. */
+  origin?: string;
 };
 
 export type StoredDraft = {
@@ -29,6 +34,8 @@ export type StoredDraft = {
   burn: boolean;
   visibility: "private" | "public";
   maxViews: number;
+  /** What a newly attached photo would be sent as, so a reload keeps the person's choice. */
+  photoQuality?: "efficient" | "original";
   files: StoredFile[];
 };
 

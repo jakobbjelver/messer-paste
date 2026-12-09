@@ -19,6 +19,20 @@ type fileDTO struct {
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 	Thumbs []int  `json:"thumbs,omitempty"`
+	// Origin is only ever "efficient": the absence means the bytes are the file the person attached.
+	Origin string `json:"origin,omitempty"`
+}
+
+// stagedDTO is one upload that has landed and belongs to no paste yet. Its dimensions are measured
+// from the bytes, so a client can reserve a box before the paste exists.
+type stagedDTO struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Mime   string `json:"mime"`
+	Size   int64  `json:"size"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+	Origin string `json:"origin,omitempty"`
 }
 
 type matchDTO struct {
@@ -100,7 +114,7 @@ func dtoPaste(p *paste.Paste) pasteDTO {
 		for _, file := range p.Files {
 			out.Files = append(out.Files, fileDTO{
 				ID: file.PublicID, Name: file.Name, Mime: file.Mime, Size: file.Size,
-				Width: file.Width, Height: file.Height, Thumbs: file.Thumbs,
+				Width: file.Width, Height: file.Height, Thumbs: file.Thumbs, Origin: file.Origin,
 			})
 		}
 	}

@@ -88,6 +88,7 @@ func (s *Server) config(w http.ResponseWriter, _ *http.Request) {
 		"burn_enabled":       cfg.BurnEnabled,
 		"copy_on_create":     cfg.CopyOnCreate,
 		"password_required":  cfg.PasswordRequired,
+		"photo_quality":      cfg.PhotoQuality,
 		"default_expiry":     int64(cfg.DefaultExpiry.Seconds()),
 		"default_visibility": visibility,
 		"expiry_choices":     choices,

@@ -46,12 +46,14 @@ type Config struct {
 	PublicRate int
 	UnlockRate int
 
-	DefaultExpiry    time.Duration
-	ExpiryChoices    []ExpiryChoice
-	DefaultPublic    bool
-	BurnEnabled      bool
-	AutoTitle        bool
-	CopyOnCreate     bool
+	DefaultExpiry time.Duration
+	ExpiryChoices []ExpiryChoice
+	DefaultPublic bool
+	BurnEnabled   bool
+	AutoTitle     bool
+	CopyOnCreate  bool
+	// PhotoQuality is what a new photo is re-encoded to before upload: "efficient" or "original".
+	PhotoQuality     string
 	ReadOnly         bool
 	PurgeAfter       time.Duration
 	ViewLedgerWindow time.Duration
@@ -158,6 +160,7 @@ func FromValues(values map[string]settings.Value) Config {
 		DefaultPublic:    s("default_visibility") == "public",
 		BurnEnabled:      b("burn_enabled"),
 		AutoTitle:        b("auto_title"),
+		PhotoQuality:     s("photo_default_quality"),
 		CopyOnCreate:     b("copy_on_create"),
 		ReadOnly:         b("read_only"),
 		PurgeAfter:       d("purge_after"),

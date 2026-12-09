@@ -18,10 +18,20 @@ export function storedFromDraft(key: string, draft: DraftState, now = Date.now()
     burn: draft.burn,
     visibility: draft.visibility,
     maxViews: draft.maxViews,
+    photoQuality: draft.photoQuality,
     files: trimBlobs(
       draft.files.map<StoredFile>((file) =>
         file.file
-          ? { name: file.name, mime: file.mime, size: file.size, blob: file.file, width: file.width, height: file.height }
+          ? {
+              name: file.name,
+              mime: file.mime,
+              size: file.size,
+              blob: file.file,
+              width: file.width,
+              height: file.height,
+              quality: file.quality,
+              uploadId: file.uploadId,
+            }
           : {
               name: file.name,
               mime: file.mime,
@@ -30,6 +40,7 @@ export function storedFromDraft(key: string, draft: DraftState, now = Date.now()
               width: file.width,
               height: file.height,
               thumbs: file.thumbs,
+              origin: file.origin,
             },
       ),
     ),
@@ -50,6 +61,7 @@ export function draftFromStored(
     password: "",
     clearPassword: false,
     maxViews: stored.maxViews,
+    photoQuality: stored.photoQuality ?? "efficient",
     files: stored.files.map<DraftFile>((file, index) => {
       if (file.id) {
         return {
@@ -61,6 +73,7 @@ export function draftFromStored(
           width: file.width,
           height: file.height,
           thumbs: file.thumbs,
+          origin: file.origin,
         };
       }
       const blob = file.blob ?? new Blob([], { type: file.mime });
@@ -73,6 +86,9 @@ export function draftFromStored(
         url: file.mime.startsWith("image/") ? createUrl(blob) : undefined,
         width: file.width,
         height: file.height,
+        quality: file.quality,
+        uploadId: file.uploadId,
+        stage: file.uploadId ? "staged" : "queued",
       };
     }),
   };
