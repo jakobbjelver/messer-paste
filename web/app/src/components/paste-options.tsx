@@ -17,12 +17,13 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { InfoTip } from "@/components/ui/info-tip";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { LANGUAGES, languageLabel, type LanguageId } from "@/lib/language";
-import { absolute } from "@/lib/format";
+import { absolute, bytes } from "@/lib/format";
 import { modKey, enterKey } from "@/lib/platform";
 import { generatePassword } from "@/lib/password";
 import type { FieldError } from "@/lib/validation";
-import type { DraftState } from "@/hooks/use-draft";
+import type { DraftState, PhotoQuality } from "@/hooks/use-draft";
 
 const EXPIRY = [
   { value: 3600, label: "1h" },
@@ -81,6 +82,7 @@ export function PasteOptions({
   burnEnabled = true,
   passwordRequired = false,
   readOnly = false,
+  onPhotoQuality,
 }: {
   draft: DraftState;
   set: (patch: Partial<DraftState>) => void;
@@ -98,6 +100,8 @@ export function PasteOptions({
   burnEnabled?: boolean;
   passwordRequired?: boolean;
   readOnly?: boolean;
+  /** Switches every attached photo at once; the section only exists while there is one. */
+  onPhotoQuality?: (quality: PhotoQuality) => void;
 }) {
   const [reveal, setReveal] = useState(false);
   const fileBytes = draft.files.reduce((total, file) => total + file.size, 0);
@@ -160,6 +164,32 @@ export function PasteOptions({
               : languageLabel(draft.language)}
           </span>
         </Section>
+
+        {(() => {
+          // Photos are as much a part of what is being sent as the text, so their quality is a main
+          // option, not a control buried in the photo pane. Switching converts what is already there.
+          const photos = draft.files.filter((file) => file.mime.startsWith("image/"));
+          if (photos.length === 0 || !onPhotoQuality) return null;
+          const photoBytes = photos.reduce((total, file) => total + (file.upload?.size ?? file.size), 0);
+          return (
+            <Section
+              label="Photos"
+              tip="Efficient re-encodes each photo to 2048 px in the browser before it is sent, and drops its EXIF. Original sends the file exactly as it is. Switching converts the photos already attached."
+            >
+              <ToggleGroup
+                value={draft.photoQuality}
+                options={[
+                  { value: "efficient" as const, label: "Efficient", ariaLabel: "Send photos as efficient" },
+                  { value: "original" as const, label: "Original", ariaLabel: "Send photos as original" },
+                ]}
+                onChange={(next) => onPhotoQuality(next)}
+              />
+              <span className="text-[10.5px] tabular-nums text-[var(--text-3)]">
+                {photos.length} {photos.length === 1 ? "photo" : "photos"} · {bytes(photoBytes)}
+              </span>
+            </Section>
+          );
+        })()}
 
         {publicLinks ? (
         <Section

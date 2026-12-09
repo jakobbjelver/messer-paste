@@ -2,7 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FloppyDisk, Lock, Plus, UploadSimple } from "@phosphor-icons/react";
+import {
+  FloppyDisk,
+  ImageSquare,
+  Lock,
+  Paperclip,
+  Plus,
+  SquaresFour,
+  Trash,
+  UploadSimple,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 import { api, ApiError, isSessionExpiredError, type PasteDetail } from "@/api";
@@ -11,8 +20,11 @@ import { PageHead, MetaDot } from "@/components/page-head";
 import { AppBack, expectReplace } from "@/components/back";
 import { Editor } from "@/components/editor";
 import { PasteOptions } from "@/components/paste-options";
-import { PhotoSection, FileSection } from "@/components/attachments-editor";
-import { useDraft, type PhotoQuality } from "@/hooks/use-draft";
+import { FileGrid, PhotoGrid, type FileItem, type PhotoItem } from "@/components/attachment-grids";
+import { StageStrip } from "@/components/stage-strip";
+import { ToggleGroup } from "@/components/ui/toggle-group";
+import { InfoTip } from "@/components/ui/info-tip";
+import { useDraft, type DraftFile, type PhotoQuality } from "@/hooks/use-draft";
 import { useDraftPersistence } from "@/hooks/use-draft-persistence";
 import { useWrap } from "@/hooks/use-wrap";
 import { useConfig, useShareBase } from "@/hooks/use-config";
@@ -20,14 +32,35 @@ import { detectLanguage, languageLabel, type LanguageId } from "@/lib/language";
 import { previewTitle } from "@/lib/title";
 import { validateDraft, type FieldError } from "@/lib/validation";
 import { absolute, bytes } from "@/lib/format";
-import { encodePhoto, efficientName } from "@/lib/image-encode";
+import { encodePhoto, efficientName, qualityLabel } from "@/lib/image-encode";
 import { stageAll } from "@/lib/stage-all";
 import { stageFile, type StagedUpload } from "@/lib/upload";
 import { PHOTO_VIEW_KEY, parsePhotoView, type PhotoView } from "@/lib/prefs";
+import { srcSetFor } from "@/lib/photo";
+import { PhotoViewer, type ViewerPhoto } from "@/components/photo-viewer";
 
 export type ComposerMode = "create" | "edit";
 
 const isPhoto = (mime: string) => mime.startsWith("image/");
+
+/** A photo's choice, for a draft that has not been saved yet, or the note of a saved one. */
+function qualityOf(file: DraftFile): PhotoQuality {
+  if (file.quality) return file.quality;
+  return file.origin === "efficient" ? "efficient" : "original";
+}
+
+function Remove({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Remove ${name}`}
+      onClick={onClick}
+      className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-[var(--text-3)] hover:bg-[var(--surface-2)] hover:text-[var(--destructive)]"
+    >
+      <Trash size={12} aria-hidden="true" />
+    </button>
+  );
+}
 
 export function ComposerScreen({
   mode,
@@ -49,6 +82,8 @@ export function ComposerScreen({
   const [staging, setStaging] = useState<{ done: number; total: number } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldError[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [tab, setTab] = useState<"text" | "photos" | "files">("text");
+  const [viewer, setViewer] = useState<number | null>(null);
   const [wrap, setWrap] = useWrap();
   const [view, setView] = useState<PhotoView>(() =>
     parsePhotoView(typeof window === "undefined" ? null : window.localStorage.getItem(PHOTO_VIEW_KEY)),
@@ -111,6 +146,7 @@ export function ComposerScreen({
   const commitLabel = mode === "edit" ? "Save" : "Create";
   const photos = useMemo(() => draft.files.filter((file) => isPhoto(file.mime)), [draft.files]);
   const plainFiles = useMemo(() => draft.files.filter((file) => !isPhoto(file.mime)), [draft.files]);
+  const activeTab = tab === "photos" && photos.length === 0 ? "text" : tab === "files" && plainFiles.length === 0 ? "text" : tab;
 
   const chooseView = (next: PhotoView) => {
     setView(next);
@@ -118,26 +154,24 @@ export function ComposerScreen({
   };
 
   /**
-   * A photo's quality is a per-file choice. Flipping it drops the cached re-encode, so the next save
-   * produces the copy that choice means; the preview keeps showing the original either way.
+   * A draft photo keeps both copies — the file the person attached, and the re-encoded fraction of
+   * it — so switching its quality decides which one travels and loses nothing. A photo that is
+   * already saved has no original to go back to, which is why its badge is a label, not a control.
    */
-  const setQuality = (key: string, quality: PhotoQuality) => {
-    const file = draft.files.find((candidate) => candidate.key === key);
-    if (!file || !isPhoto(file.mime)) return;
-    patchFile(key, { quality, upload: undefined, encode: undefined });
-    if (quality === "efficient" && file.file) {
+  const setOneQuality = (file: DraftFile, quality: PhotoQuality) => {
+    if (!file.file) return;
+    patchFile(file.key, { quality, upload: undefined, encode: undefined });
+    if (quality === "efficient") {
       void encodePhoto(file.file).then((result) =>
-        patchFile(key, { encode: result, upload: result.blob ?? undefined }),
+        patchFile(file.key, { encode: result, upload: result.blob ?? undefined }),
       );
     }
   };
 
+  /** One switch for the whole paste: the option converts what is already attached. */
   const setAllQuality = (quality: PhotoQuality) => {
     set({ photoQuality: quality });
-    for (const file of photos) {
-      if (file.quality === quality) continue;
-      setQuality(file.key, quality);
-    }
+    for (const file of photos) setOneQuality(file, quality);
   };
 
   const retry = () => {
@@ -170,7 +204,7 @@ export function ComposerScreen({
         let blob: Blob = file.file;
         let name = file.name;
         let origin: "efficient" | "original" | undefined;
-        if (file.quality === "efficient") {
+        if (qualityOf(file) === "efficient") {
           let encoded = file.upload;
           if (!encoded) {
             const result = await encodePhoto(file.file);
@@ -309,8 +343,7 @@ export function ComposerScreen({
       const files = Array.from(event.clipboardData?.files ?? []);
       if (files.length === 0) return;
       event.preventDefault();
-      addFiles(files);
-      toast(`${files.length} ${files.length === 1 ? "file" : "files"} attached`);
+      attach(files);
     };
     // A fast typist can beat the auto-focus (and a click on the card does not focus the textarea).
     // Take the character that landed outside a field, put it where it was meant to go, and focus.
@@ -336,7 +369,7 @@ export function ComposerScreen({
       window.removeEventListener("keydown", onFreeKey);
       window.removeEventListener("paste", onPaste);
     };
-  }, [addFiles, draft.text, set, submit]);
+  });
 
   // A phone opens the keyboard the moment the editor takes focus, which covers half the screen before
   // a single word is written. A mouse keeps the caret parked where typing starts.
@@ -368,15 +401,60 @@ export function ComposerScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, mode]);
 
-  // Opening the keyboard on arrival is what a phone does not want, but a hydrated draft is a person
-  // mid-sentence: it gets the caret.
-  const onFiles = (files: File[]) => {
+  /** Attaching switches to the group that just grew: the person should see what they added. */
+  const attach = (files: File[]) => {
     if (files.length === 0) return;
     addFiles(files);
+    setTab(files.some((file) => file.type.startsWith("image/")) ? "photos" : "files");
     toast(`${files.length} ${files.length === 1 ? "file" : "files"} attached`);
   };
 
-  const staticPhotoView = view;
+  const photoItems: PhotoItem[] = photos.map((file) => {
+    const quality = qualityOf(file);
+    return {
+      key: file.key,
+      name: file.name,
+      src: file.url ?? (slug && file.id ? api.fileUrl(slug, file.id) : undefined),
+      srcSet:
+        !file.url && file.id && slug
+          ? srcSetFor(file.thumbs, (width) => api.thumbUrl(slug, file.id!, width))
+          : undefined,
+      width: file.width,
+      height: file.height,
+      bytes: file.upload?.size ?? file.size,
+      badge: {
+        label: qualityLabel(file.encode, quality),
+        onClick: file.file ? () => setOneQuality(file, quality === "efficient" ? "original" : "efficient") : undefined,
+        hint: file.file
+          ? "Efficient re-encodes to 2048 px before upload; Original sends the file as it is. Switching keeps both, so it is reversible until the paste is saved."
+          : "The stored copy. The original was not kept when this paste was saved, so it cannot be sent again as is.",
+      },
+      action: <Remove name={file.name} onClick={() => removeFile(file.key)} />,
+      status: <StageStrip state={file.stage} progress={file.progress} onRetry={retry} />,
+    };
+  });
+
+  const fileItems: FileItem[] = plainFiles.map((file) => ({
+    key: file.key,
+    name: file.name,
+    bytes: file.size,
+    action: <Remove name={file.name} onClick={() => removeFile(file.key)} />,
+    status: <StageStrip state={file.stage} progress={file.progress} onRetry={retry} />,
+  }));
+
+  const viewerPhotos: ViewerPhoto[] = photos.map((file) => ({
+    src: file.url ?? (slug && file.id ? api.fileUrl(slug, file.id) : ""),
+    name: file.name,
+    width: file.width,
+    height: file.height,
+    size: file.upload?.size ?? file.size,
+  }));
+
+  const tabs = [
+    { id: "text" as const, label: "Text" },
+    ...(photos.length > 0 ? [{ id: "photos" as const, label: `Photos ${photos.length}` }] : []),
+    ...(plainFiles.length > 0 ? [{ id: "files" as const, label: `Files ${plainFiles.length}` }] : []),
+  ];
 
   return (
     <PageContainer className="py-7">
@@ -396,6 +474,7 @@ export function ComposerScreen({
               const source = document.getElementById("paste-source") as HTMLTextAreaElement | null;
               if (!source) return;
               event.preventDefault();
+              setTab("text");
               source.focus();
               source.selectionStart = source.selectionEnd = source.value.length;
             }}
@@ -424,15 +503,36 @@ export function ComposerScreen({
           )
         }
         actions={
-          mode === "edit" ? (
-            <Link
-              to="/$slug"
-              params={{ slug: slug ?? "" }}
-              className="inline-flex h-8 items-center border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-2)] no-underline hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
+          <>
+            {mode === "edit" ? (
+              <Link
+                to="/$slug"
+                params={{ slug: slug ?? "" }}
+                className="inline-flex h-8 items-center border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-2)] no-underline hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
+              >
+                Cancel
+              </Link>
+            ) : null}
+            {/* Attaching lives beside the title, where it has always been: one tap, from anywhere. */}
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              className="inline-flex h-8 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] hover:bg-[var(--surface-2)]"
             >
-              Cancel
-            </Link>
-          ) : null
+              <Paperclip size={16} aria-hidden="true" />
+              Attach
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              className="sr-only"
+              onChange={(event) => {
+                attach(Array.from(event.target.files ?? []));
+                event.target.value = "";
+              }}
+            />
+          </>
         }
       />
 
@@ -458,56 +558,121 @@ export function ComposerScreen({
           event.preventDefault();
           dragDepth.current = 0;
           setDragging(false);
-          onFiles(Array.from(event.dataTransfer?.files ?? []));
+          attach(Array.from(event.dataTransfer?.files ?? []));
         }}
         data-dropzone="true"
         data-dragging={dragging ? "true" : undefined}
-        className="relative grid grid-cols-1 gap-3"
+        className="relative"
       >
         <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_264px]">
-          {/* The text is its own card, sized by the room the editor needs — never by how many
-              attachments happen to be attached. On a phone that is 46 dvh; a photo can no longer
-              squeeze the editor to two lines. */}
+          {/* One card, one set of peers: the text, the photos and the files are tabs of equal rank,
+              not a body with attachments below the fold. */}
           <section
-            data-section="text"
-            className="flex min-h-[46dvh] flex-col border border-[var(--border)] bg-[var(--surface)] lg:h-[420px] lg:min-h-0"
+            data-section="composer-card"
+            className="flex h-[46dvh] flex-col border border-[var(--border)] bg-[var(--surface)] lg:h-[420px]"
           >
-            <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-3">
-              <span className="flex items-center gap-2 text-xs tabular-nums text-[var(--text-2)]">
-                <span>{languageLabel(detected)}</span>
-                {draft.language === "auto" ? (
+            <div className="flex h-10 shrink-0 items-end justify-between gap-3 border-b border-[var(--border)] px-2">
+              <div role="tablist" aria-label="Paste content" className="flex h-10 items-end gap-0.5">
+                {tabs.map((item) => {
+                  const selected = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setTab(item.id)}
+                      className={`relative h-9 cursor-pointer px-2.5 text-xs ${
+                        selected
+                          ? "text-[var(--foreground)] after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-[var(--foreground)] after:content-['']"
+                          : "text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="flex h-10 items-center gap-1 pb-1">
+                {activeTab === "text" ? (
                   <>
-                    <span aria-hidden="true" className="text-[var(--text-3)]">·</span>
-                    <span className="text-[var(--text-3)]">Auto</span>
+                    <span className="px-1 text-xs tabular-nums text-[var(--text-2)]">
+                      {draft.language === "auto" ? (
+                        <>
+                          {languageLabel(detected)}
+                          <span aria-hidden="true" className="text-[var(--text-3)]"> · Auto</span>
+                        </>
+                      ) : (
+                        languageLabel(detected)
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setWrap(!wrap)}
+                      aria-pressed={wrap}
+                      aria-label={wrap ? "Wrap is on" : "Wrap is off"}
+                      className={`h-7 cursor-pointer px-2 text-xs ${wrap ? "bg-[var(--surface-2)] text-[var(--foreground)]" : "text-[var(--text-2)] hover:bg-[var(--surface-2)]"}`}
+                    >
+                      Wrap
+                    </button>
+                    {hasText ? (
+                      <span className="px-2 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-3)]">
+                        UTF-8
+                      </span>
+                    ) : null}
                   </>
-                ) : null}
-              </span>
-              <span className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setWrap(!wrap)}
-                  aria-pressed={wrap}
-                  className={`h-7 cursor-pointer px-2 text-xs ${wrap ? "bg-[var(--surface-2)] text-[var(--foreground)]" : "text-[var(--text-2)] hover:bg-[var(--surface-2)]"}`}
-                >
-                  Wrap
-                </button>
-                {hasText ? (
-                  <span className="px-2 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-3)]">
-                    UTF-8
-                  </span>
-                ) : null}
+                ) : (
+                  <>
+                    <ToggleGroup
+                      value={view}
+                      options={[
+                        {
+                          value: "compact" as const,
+                          label: <SquaresFour size={14} aria-hidden="true" />,
+                          ariaLabel: "Compact photos",
+                        },
+                        {
+                          value: "preview" as const,
+                          label: <ImageSquare size={14} aria-hidden="true" />,
+                          ariaLabel: "Preview photos",
+                        },
+                      ]}
+                      onChange={chooseView}
+                    />
+                    <InfoTip
+                      text="Compact: three or four per row. Preview: one photo per row, larger."
+                      label="About the photo view"
+                    />
+                  </>
+                )}
               </span>
             </div>
 
-            <Editor
-              id="paste-source"
-              value={draft.text}
-              onChange={(text) => set({ text })}
-              language={detected}
-              wrap={wrap}
-              placeholder="Paste or type… drop files anywhere"
-              autoFocus={!coarsePointer}
-            />
+            <div className="flex min-h-0 flex-1 flex-col">
+              {activeTab === "text" ? (
+                <Editor
+                  id="paste-source"
+                  value={draft.text}
+                  onChange={(text) => set({ text })}
+                  language={detected}
+                  wrap={wrap}
+                  placeholder="Paste or type… drop files anywhere"
+                  autoFocus={!coarsePointer}
+                />
+              ) : null}
+
+              {activeTab === "photos" ? (
+                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                  <PhotoGrid items={photoItems} view={view} onOpen={setViewer} />
+                </div>
+              ) : null}
+
+              {activeTab === "files" ? (
+                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                  <FileGrid items={fileItems} />
+                </div>
+              ) : null}
+            </div>
 
             <div className="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-[var(--border)] px-3 text-[11px] tabular-nums text-[var(--text-3)]">
               <span aria-label={`${counts.lines} lines, ${bytes(counts.textBytes)}`}>
@@ -544,42 +709,9 @@ export function ComposerScreen({
             burnEnabled={config?.burn_enabled ?? true}
             passwordRequired={config?.password_required ?? false}
             readOnly={config?.read_only ?? false}
+            onPhotoQuality={setAllQuality}
           />
         </div>
-
-        <PhotoSection
-          files={photos}
-          view={staticPhotoView}
-          onView={chooseView}
-          quality={draft.photoQuality}
-          onQuality={(quality) => set({ photoQuality: quality })}
-          onQualityAll={setAllQuality}
-          onToggleQuality={(key) => {
-            const file = draft.files.find((candidate) => candidate.key === key);
-            if (!file) return;
-            setQuality(key, file.quality === "efficient" ? "original" : "efficient");
-          }}
-          onRemove={removeFile}
-          onRetry={retry}
-          slug={slug}
-        />
-
-        <FileSection
-          files={plainFiles}
-          onRemove={removeFile}
-          onAttach={() => fileInput.current?.click()}
-          onRetry={retry}
-        />
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          className="sr-only"
-          onChange={(event) => {
-            onFiles(Array.from(event.target.files ?? []));
-            event.target.value = "";
-          }}
-        />
 
         {dragging ? (
           <div className="pointer-events-none absolute inset-0 grid place-items-center border border-dashed border-[var(--border-strong)] bg-[color-mix(in_oklab,var(--surface)_82%,transparent)]">
@@ -590,6 +722,8 @@ export function ComposerScreen({
           </div>
         ) : null}
       </div>
+
+      <PhotoViewer photos={viewerPhotos} index={viewer} onClose={() => setViewer(null)} onIndex={setViewer} />
     </PageContainer>
   );
 }

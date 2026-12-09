@@ -14,12 +14,18 @@ export function parseWrap(raw: string | null, narrow: boolean): boolean {
   return narrow;
 }
 
-/** How the composer's photos are laid out: compact cards, or one preview per row. */
-export const PHOTO_VIEW_KEY = "mpaste:photoView";
-
 export type PhotoView = "compact" | "preview";
 
-/** Compact is the default: ten photos should not be ten full-width boxes. */
-export function parsePhotoView(raw: string | null): PhotoView {
-  return raw === "preview" ? "preview" : "compact";
+/**
+ * Two keys, because the two surfaces do different jobs. The composer is arranging ten photos and
+ * wants them small, so it starts compact; the reader is looking at them and wants them big, so it
+ * starts in preview. One key would force one of the two to open in the wrong shape.
+ */
+export const PHOTO_VIEW_KEY = "mpaste:photoView";
+export const READ_VIEW_KEY = "mpaste:readView";
+
+/** Unknown or absent means the surface's own default, never a silent third state. */
+export function parsePhotoView(raw: string | null, fallback: PhotoView = "compact"): PhotoView {
+  if (raw === "preview" || raw === "compact") return raw;
+  return fallback;
 }

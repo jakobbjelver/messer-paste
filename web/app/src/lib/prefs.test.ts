@@ -16,10 +16,11 @@ describe("parseWrap", () => {
 });
 
 describe("parsePhotoView", () => {
-  it("defaults to compact, which is what ten photos need", () => {
+  it("takes what was stored, or the surface's own default", () => {
     expect(parsePhotoView(null)).toBe("compact");
     expect(parsePhotoView("junk")).toBe("compact");
+    expect(parsePhotoView(null, "preview")).toBe("preview");
     expect(parsePhotoView("preview")).toBe("preview");
-    expect(parsePhotoView("compact")).toBe("compact");
+    expect(parsePhotoView("compact", "preview")).toBe("compact");
   });
 });
