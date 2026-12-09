@@ -122,28 +122,30 @@ export function PasteOptions({
   return (
     <aside className="flex min-h-0 flex-col border-t border-[var(--border)] lg:border-l lg:border-t-0">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Section label="Language">
-          <Select
-            value={draft.language}
-            onValueChange={(value) => set({ language: value as LanguageId })}
-          >
-            <SelectTrigger aria-label="Language">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {LANGUAGES.map((language) => (
-                <SelectItem key={language.id} value={language.id}>
-                  {language.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <span className="text-[10.5px] tabular-nums text-[var(--text-3)]">
-            {draft.language === "auto"
-              ? `detected ${languageLabel(detected)}`
-              : languageLabel(draft.language)}
-          </span>
-        </Section>
+        {draft.text.trim() !== "" ? (
+          <Section label="Language">
+            <Select
+              value={draft.language}
+              onValueChange={(value) => set({ language: value as LanguageId })}
+            >
+              <SelectTrigger aria-label="Language">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LANGUAGES.map((language) => (
+                  <SelectItem key={language.id} value={language.id}>
+                    {language.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-[10.5px] tabular-nums text-[var(--text-3)]">
+              {draft.language === "auto"
+                ? `detected ${languageLabel(detected)}`
+                : languageLabel(draft.language)}
+            </span>
+          </Section>
+        ) : null}
 
         {(() => {
           // Photos are as much a part of what is being sent as the text, so their quality is a main

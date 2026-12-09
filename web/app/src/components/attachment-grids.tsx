@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ImageSquare } from "@phosphor-icons/react";
+import { ArrowsInSimple, ArrowsOutSimple, ImageSquare } from "@phosphor-icons/react";
 
 import { bytes } from "@/lib/format";
 import { fileLook } from "@/lib/file-icon";
@@ -23,9 +23,8 @@ import { Photo } from "@/components/photo";
  */
 
 export type PhotoBadge = {
+  /** The word the tooltip carries: EFFICIENT, ORIGINAL, or a reason it could not convert. */
   label: string;
-  /** Absent when the choice can no longer be made (a saved photo keeps the bytes it has). */
-  onClick?: () => void;
 };
 
 export type PhotoItem = {
@@ -91,14 +90,16 @@ export function PhotoGrid({
         <figure
           key={item.key}
           data-file-card={item.key}
-          className="m-0 grid min-w-0 overflow-hidden border border-[var(--border)] bg-[var(--surface-2)]"
+          className={`m-0 flex min-w-0 flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-2)] ${
+            view === "compact" ? "aspect-square" : ""
+          }`}
         >
           {view === "compact" ? (
             <button
               type="button"
               onClick={() => onOpen(index)}
               aria-label={`Open ${item.name} full size`}
-              className="relative block w-full cursor-zoom-in outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)]"
+              className="relative block min-h-0 flex-1 cursor-zoom-in overflow-hidden outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)]"
             >
               {item.src ? (
                 <img
@@ -106,10 +107,10 @@ export function PhotoGrid({
                   alt={item.name}
                   loading="lazy"
                   decoding="async"
-                  className="block aspect-square w-full object-cover"
+                  className="absolute inset-0 h-full w-full object-cover"
                 />
               ) : (
-                <span className="grid aspect-square w-full place-items-center text-[var(--text-3)]">
+                <span className="grid h-full w-full place-items-center text-[var(--text-3)]">
                   <ImageSquare size={16} aria-hidden="true" />
                 </span>
               )}
@@ -127,11 +128,15 @@ export function PhotoGrid({
           ) : null}
 
           <figcaption className="flex h-7 min-w-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-1.5">
-            {item.badge ? <Badge badge={item.badge} /> : null}
-            <span className="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-[var(--text-3)]">
-              {bytes(item.bytes)}
-            </span>
-            {item.action}
+            {item.badge ? (
+              <Badge badge={{ label: `${item.badge.label} · ${bytes(item.bytes)}` }} />
+            ) : null}
+            {view === "preview" ? (
+              <span className="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-[var(--text-3)]">
+                {bytes(item.bytes)}
+              </span>
+            ) : null}
+            <span className="ml-auto flex shrink-0 items-center">{item.action}</span>
           </figcaption>
           {item.status ? (
             <div className="min-w-0 bg-[var(--surface)] px-1.5 pb-1">{item.status}</div>
@@ -143,22 +148,35 @@ export function PhotoGrid({
 }
 
 function Badge({ badge }: { badge: PhotoBadge }) {
-  if (!badge.onClick) {
-    return (
-      <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)]">
-        {badge.label}
-      </span>
-    );
-  }
+  // The tile is 81 px wide; a word per photo is noise. The icon says which way the bytes went, and
+  // the label is one hover (or tap) away — a HybridTooltip, never a native `title`.
+  const efficient = badge.label.toLowerCase().startsWith("eff");
+  const Glyph = efficient ? ArrowsInSimple : ArrowsOutSimple;
   return (
-    <button
-      type="button"
-      onClick={badge.onClick}
-      aria-label={`${badge.label}: switch this photo's quality`}
-      className="min-w-0 shrink cursor-pointer truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)] hover:text-[var(--foreground)]"
-    >
-      {badge.label}
-    </button>
+    <HybridTooltipProvider>
+      <HybridTooltip>
+        <HybridTooltipTrigger asChild>
+          <span
+            tabIndex={0}
+            data-badge="true"
+            aria-label={badge.label}
+            className={`inline-grid size-5 shrink-0 cursor-help place-items-center outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] ${
+              efficient ? "text-[var(--text-3)]" : "text-[var(--text-2)]"
+            }`}
+          >
+            <Glyph size={12} aria-hidden="true" />
+          </span>
+        </HybridTooltipTrigger>
+        <HybridTooltipContent
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="max-w-[240px] border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1.5 text-[11.5px] leading-snug text-[var(--text-2)] shadow-[var(--shadow-pop)]"
+        >
+          {badge.label}
+        </HybridTooltipContent>
+      </HybridTooltip>
+    </HybridTooltipProvider>
   );
 }
 
@@ -197,7 +215,7 @@ function FileCard({ item }: { item: FileItem }) {
   return (
     <figure
       data-file-card={item.key}
-      className="m-0 flex aspect-square min-w-0 flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-2)] p-1.5"
+      className="m-0 flex aspect-square min-w-0 flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-2)] p-1"
     >
       {/* The cell is narrow, so the name is clipped — the tooltip is the full name, never a `title`. */}
       <HybridTooltip>

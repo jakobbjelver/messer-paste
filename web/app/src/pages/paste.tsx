@@ -22,7 +22,6 @@ import { Photo } from "@/components/photo";
 import { PhotoViewer, type ViewerPhoto } from "@/components/photo-viewer";
 import { FileGrid, PhotoGrid, SectionHeader, type FileItem, type PhotoItem } from "@/components/attachment-grids";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-import { InfoTip } from "@/components/ui/info-tip";
 import { ImageSquare, SquaresFour } from "@phosphor-icons/react";
 import { READ_VIEW_KEY, parsePhotoView, type PhotoView } from "@/lib/prefs";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -356,7 +355,7 @@ export function PastePage() {
     width: file.width,
     height: file.height,
     bytes: file.size,
-    badge: file.origin === "efficient" ? { label: "Efficient" } : undefined,
+    badge: file.origin === "efficient" ? { label: "Efficient · 2048 px, EXIF removed" } : undefined,
   }));
 
   const fileItems: FileItem[] = others.map((file) => ({
@@ -470,10 +469,6 @@ export function PastePage() {
                 },
               ]}
               onChange={chooseView}
-            />
-            <InfoTip
-              text="Compact: three or four per row. Preview: one photo per row, larger."
-              label="About the photo view"
             />
           </SectionHeader>
           <PhotoGrid items={photoItems} view={view} onOpen={setViewer} />

@@ -42,9 +42,13 @@ describe("efficientName", () => {
 
 describe("qualityLabel", () => {
   it("never claims a saving that did not happen", () => {
-    expect(qualityLabel({ blob: new Blob(), reason: "ok" }, "efficient")).toBe("EFFICIENT");
-    expect(qualityLabel({ blob: null, reason: "undecodable" }, "efficient")).toBe("ORIGINAL · NO CONVERT");
-    expect(qualityLabel({ blob: null, reason: "no-win" }, "efficient")).toBe("ORIGINAL · NO SAVING");
-    expect(qualityLabel({ blob: null, reason: "ok" }, "original")).toBe("ORIGINAL");
+    expect(qualityLabel({ blob: new Blob(), reason: "ok" }, "efficient")).toBe("Efficient · 2048 px, EXIF removed");
+    expect(qualityLabel({ blob: null, reason: "undecodable" }, "efficient")).toBe(
+      "Original · this photo could not be converted",
+    );
+    expect(qualityLabel({ blob: null, reason: "no-win" }, "efficient")).toBe(
+      "Original · converting would not save anything",
+    );
+    expect(qualityLabel({ blob: null, reason: "ok" }, "original")).toBe("Original");
   });
 });

@@ -74,20 +74,23 @@ export function efficientName(name: string): string {
   return name.replace(/\.(jpe?g|heic|heif)$/i, "") + ".jpg";
 }
 
-/** What a badge says. Short, mono, and it never claims a saving that did not happen. */
+/**
+ * What a photo's badge *says* — it is tooltip text now, so it reads as a sentence, and it never
+ * claims a saving that did not happen.
+ */
 export function qualityLabel(result: EncodeResult | undefined, quality: "efficient" | "original"): string {
-  if (quality === "original") return "ORIGINAL";
-  if (!result) return "EFFICIENT";
+  if (quality === "original") return "Original";
+  if (!result) return "Efficient";
   switch (result.reason) {
     case "ok":
-      return "EFFICIENT";
+      return "Efficient · 2048 px, EXIF removed";
     case "ineligible":
-      return "PNG · ORIGINAL";
+      return "Original · PNG keeps its alpha";
     case "undecodable":
-      return "ORIGINAL · NO CONVERT";
+      return "Original · this photo could not be converted";
     case "small":
-      return "ORIGINAL · ALREADY SMALL";
+      return "Original · already under 2048 px";
     case "no-win":
-      return "ORIGINAL · NO SAVING";
+      return "Original · converting would not save anything";
   }
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FloppyDisk,
@@ -446,10 +445,7 @@ export function ComposerScreen({
       width: file.width,
       height: file.height,
       bytes: file.upload?.size ?? file.size,
-      badge: {
-        label: qualityLabel(file.encode, quality),
-        onClick: file.file ? () => setOneQuality(file, quality === "efficient" ? "original" : "efficient") : undefined,
-      },
+      badge: { label: qualityLabel(file.encode, quality) },
       action: <Remove name={file.name} onClick={() => removeFile(file.key)} />,
       status: <StageStrip state={file.stage} progress={file.progress} onRetry={retry} />,
     };
@@ -525,15 +521,6 @@ export function ComposerScreen({
         }
         actions={
           <>
-            {mode === "edit" ? (
-              <Link
-                to="/$slug"
-                params={{ slug: slug ?? "" }}
-                className="inline-flex h-8 items-center border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-2)] no-underline hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
-              >
-                Cancel
-              </Link>
-            ) : null}
             {dirty ? (
               <button
                 type="button"
@@ -602,7 +589,7 @@ export function ComposerScreen({
             className="flex h-[46dvh] flex-col border border-[var(--border)] bg-[var(--surface)] lg:h-[420px]"
           >
             <div className="flex h-10 shrink-0 items-stretch justify-between gap-3 border-b border-[var(--border)] pl-2 pr-2">
-              <div role="tablist" aria-label="Paste content" className="flex items-stretch gap-0.5">
+              <div role="tablist" aria-label="Paste content" className="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto">
                 {tabs.map((item) => {
                   const selected = activeTab === item.id;
                   return (
@@ -628,13 +615,13 @@ export function ComposerScreen({
                   );
                 })}
               </div>
-              <span className="flex items-center gap-1">
+              <span className="flex shrink-0 items-center gap-1">
                 {activeTab === "text" ? (
                   <>
-                    <span className="flex items-center gap-1.5 pr-1 text-xs tabular-nums text-[var(--text-2)]">
-                      <span>{languageLabel(detected)}</span>
+                    <span className="flex min-w-0 items-center gap-1.5 pr-1 text-xs text-[var(--text-2)]">
+                      <span className="truncate">{languageLabel(detected)}</span>
                       {draft.language === "auto" ? (
-                        <span className="text-[var(--text-3)]">· Auto</span>
+                        <span className="shrink-0 text-[var(--text-3)]">· Auto</span>
                       ) : null}
                     </span>
                     <button
@@ -647,7 +634,7 @@ export function ComposerScreen({
                       Wrap
                     </button>
                     {hasText ? (
-                      <span className="px-1 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-3)]">
+                      <span className="hidden px-1 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-3)] sm:inline">
                         UTF-8
                       </span>
                     ) : null}
@@ -709,12 +696,13 @@ export function ComposerScreen({
                     : `${plainFiles.length} ${plainFiles.length === 1 ? "file" : "files"} · ${bytes(fileBytes)}`}
               </span>
               <span className="flex items-center gap-2">
-                {activeTab !== "text" ? (
+                {(activeTab === "text" && hasText) || (activeTab === "photos" && photos.length > 0) || (activeTab === "files" && plainFiles.length > 0) ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      (activeTab === "photos" ? photos : plainFiles).forEach((file) => removeFile(file.key))
-                    }
+                    onClick={() => {
+                      if (activeTab === "text") set({ text: "" });
+                      else (activeTab === "photos" ? photos : plainFiles).forEach((file) => removeFile(file.key));
+                    }}
                     className="h-7 cursor-pointer px-1 text-[11px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
                   >
                     Clear
