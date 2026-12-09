@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { FileText, ImageSquare } from "@phosphor-icons/react";
+import { ImageSquare } from "@phosphor-icons/react";
 
 import { bytes } from "@/lib/format";
+import { fileLook } from "@/lib/file-icon";
 import type { PhotoView } from "@/lib/prefs";
-import { InfoTip } from "@/components/ui/info-tip";
 import {
   HybridTooltip,
   HybridTooltipContent,
@@ -13,17 +13,19 @@ import {
 import { Photo } from "@/components/photo";
 
 /**
- * The two attachment grids, shared by the composer and the reader so a photo and a file look like the
- * same kind of object in both places. Compact is 3-up on a phone and 4-up from `sm`; preview is one
- * photo per row at up to 60 vh, which is the whole point of the toggle — the two views must not look
- * like the same thing. A file is a dense tile: glyph, one truncated line, its size.
+ * The two attachment grids, shared by the composer and the reader so a photo and a file are the same
+ * size in both places: four cells across on a phone, six from `sm`. A photo is a square crop; a file
+ * is the same cell whose content is the type's glyph and its name, tinted by `lib/file-icon`.
+ *
+ * The caption carries the badge, the size and the action in one 20 px row, and an upload's state
+ * joins that row rather than opening a second one — a queued file used to draw an empty strip under
+ * the caption, which read as a broken bar.
  */
 
 export type PhotoBadge = {
   label: string;
   /** Absent when the choice can no longer be made (a saved photo keeps the bytes it has). */
   onClick?: () => void;
-  hint?: ReactNode;
 };
 
 export type PhotoItem = {
@@ -37,7 +39,17 @@ export type PhotoItem = {
   badge?: PhotoBadge;
   /** Remove in the composer, download in the reader. */
   action?: ReactNode;
-  /** The upload's state, under the caption. */
+  status?: ReactNode;
+};
+
+export type FileItem = {
+  key: string;
+  name: string;
+  mime?: string;
+  bytes: number;
+  /** Opens the file. Absent in the composer, where a file is not served yet. */
+  href?: string;
+  action?: ReactNode;
   status?: ReactNode;
 };
 
@@ -59,6 +71,8 @@ export function SectionHeader({
   );
 }
 
+const GRID = "grid grid-cols-4 gap-1.5 sm:grid-cols-6";
+
 export function PhotoGrid({
   items,
   view,
@@ -71,9 +85,7 @@ export function PhotoGrid({
   return (
     <div
       data-photo-grid={view}
-      className={
-        view === "compact" ? "grid grid-cols-3 gap-1.5 sm:grid-cols-4" : "grid grid-cols-1 gap-2"
-      }
+      className={view === "compact" ? GRID : "grid grid-cols-1 gap-2"}
     >
       {items.map((item, index) => (
         <figure
@@ -98,7 +110,7 @@ export function PhotoGrid({
                 />
               ) : (
                 <span className="grid aspect-square w-full place-items-center text-[var(--text-3)]">
-                  <ImageSquare size={18} aria-hidden="true" />
+                  <ImageSquare size={16} aria-hidden="true" />
                 </span>
               )}
             </button>
@@ -114,61 +126,46 @@ export function PhotoGrid({
             />
           ) : null}
 
-          <figcaption className="flex min-w-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-1 py-0.5">
-            {item.badge ? <BadgeButton badge={item.badge} /> : null}
+          <figcaption className="flex h-7 min-w-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-1.5">
+            {item.badge ? <Badge badge={item.badge} /> : null}
             <span className="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-[var(--text-3)]">
               {bytes(item.bytes)}
             </span>
             {item.action}
           </figcaption>
-          {item.status ? <div className="px-1 pb-1">{item.status}</div> : null}
+          {item.status ? (
+            <div className="min-w-0 bg-[var(--surface)] px-1.5 pb-1">{item.status}</div>
+          ) : null}
         </figure>
       ))}
     </div>
   );
 }
 
-function BadgeButton({ badge }: { badge: PhotoBadge }) {
-  const hint = badge.hint ? <InfoTip text={badge.hint} label={`About ${badge.label}`} className="-my-0.5 size-6" /> : null;
+function Badge({ badge }: { badge: PhotoBadge }) {
   if (!badge.onClick) {
     return (
-      <span className="flex min-w-0 items-center">
-        <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)]">
-          {badge.label}
-        </span>
-        {hint}
+      <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)]">
+        {badge.label}
       </span>
     );
   }
   return (
-    <span className="flex min-w-0 items-center">
-      <button
-        type="button"
-        onClick={badge.onClick}
-        aria-label={`Send ${badge.label === "EFFICIENT" ? "as original" : "as efficient"}`}
-        className="min-w-0 shrink cursor-pointer truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)] hover:text-[var(--foreground)]"
-      >
-        {badge.label}
-      </button>
-      {hint}
-    </span>
+    <button
+      type="button"
+      onClick={badge.onClick}
+      aria-label={`${badge.label}: switch this photo's quality`}
+      className="min-w-0 shrink cursor-pointer truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)] hover:text-[var(--foreground)]"
+    >
+      {badge.label}
+    </button>
   );
 }
-
-export type FileItem = {
-  key: string;
-  name: string;
-  bytes: number;
-  /** Opens the file. Absent in the composer, where a file is not served yet. */
-  href?: string;
-  action?: ReactNode;
-  status?: ReactNode;
-};
 
 export function FileGrid({ items }: { items: FileItem[] }) {
   return (
     <HybridTooltipProvider>
-      <div data-file-grid="true" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
+      <div data-file-grid="true" className={GRID}>
         {items.map((item) => (
           <FileCard key={item.key} item={item} />
         ))}
@@ -178,28 +175,31 @@ export function FileGrid({ items }: { items: FileItem[] }) {
 }
 
 function FileCard({ item }: { item: FileItem }) {
+  const look = fileLook(item.name, item.mime);
+  const Glyph = look.Icon;
+
   const body = (
     <>
-      <span className="flex min-w-0 items-start gap-1.5">
-        <FileText size={14} aria-hidden="true" className="mt-px shrink-0 text-[var(--text-3)]" />
-        <span className="line-clamp-2 min-w-0 flex-1 break-all text-[11.5px] leading-[1.25] text-[var(--foreground)]">
-          {item.name}
-        </span>
+      <span className="grid min-h-0 flex-1 place-items-center">
+        <Glyph size={22} aria-hidden="true" className={look.className} />
       </span>
-      <span className="mt-1 flex items-center gap-1">
+      <span className="line-clamp-2 min-w-0 break-all text-center text-[10.5px] leading-[1.2] text-[var(--foreground)]">
+        {item.name}
+      </span>
+      <span className="mt-0.5 flex h-7 items-center justify-center gap-1">
         <span className="font-mono text-[10px] tabular-nums text-[var(--text-3)]">{bytes(item.bytes)}</span>
-        <span className="ml-auto flex items-center">{item.action}</span>
+        {item.action}
       </span>
-      {item.status ? <span className="block">{item.status}</span> : null}
+      {item.status ? <span className="mt-0.5 block">{item.status}</span> : null}
     </>
   );
 
-  const className =
-    "flex h-[64px] min-w-0 flex-col justify-start overflow-hidden border border-[var(--border)] bg-[var(--surface-2)] p-1.5 no-underline";
-
   return (
-    <figure data-file-card={item.key} className={`m-0 ${className}`}>
-      {/* The tile is narrow, so the name is clipped — the tooltip is the full name, never a `title`. */}
+    <figure
+      data-file-card={item.key}
+      className="m-0 flex aspect-square min-w-0 flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-2)] p-1.5"
+    >
+      {/* The cell is narrow, so the name is clipped — the tooltip is the full name, never a `title`. */}
       <HybridTooltip>
         <HybridTooltipTrigger asChild>
           {item.href ? (
@@ -208,19 +208,19 @@ function FileCard({ item }: { item: FileItem }) {
               target="_blank"
               rel="noopener"
               aria-label={`Open ${item.name}`}
-              className="flex min-w-0 flex-1 flex-col justify-start text-[var(--foreground)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+              className="flex min-h-0 flex-1 flex-col justify-between text-[var(--foreground)] no-underline outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
             >
               {body}
             </a>
           ) : (
-            <span className="flex min-w-0 flex-1 flex-col justify-start" tabIndex={-1}>
+            <span className="flex min-h-0 flex-1 flex-col justify-between" tabIndex={-1}>
               {body}
             </span>
           )}
         </HybridTooltipTrigger>
         <HybridTooltipContent
           side="top"
-          align="start"
+          align="center"
           sideOffset={6}
           className="max-w-[280px] break-all border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1.5 text-[11.5px] leading-snug text-[var(--text-2)] shadow-[var(--shadow-pop)]"
         >

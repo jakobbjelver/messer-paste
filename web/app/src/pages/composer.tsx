@@ -23,7 +23,7 @@ import { PasteOptions } from "@/components/paste-options";
 import { FileGrid, PhotoGrid, type FileItem, type PhotoItem } from "@/components/attachment-grids";
 import { StageStrip } from "@/components/stage-strip";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-import { InfoTip } from "@/components/ui/info-tip";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDraft, type DraftFile, type PhotoQuality } from "@/hooks/use-draft";
 import { useDraftPersistence } from "@/hooks/use-draft-persistence";
 import { useWrap } from "@/hooks/use-wrap";
@@ -36,6 +36,7 @@ import { encodePhoto, efficientName, qualityLabel } from "@/lib/image-encode";
 import { stageAll } from "@/lib/stage-all";
 import { stageFile, type StagedUpload } from "@/lib/upload";
 import { PHOTO_VIEW_KEY, parsePhotoView, type PhotoView } from "@/lib/prefs";
+import { isDirty, shapeOfPaste } from "@/lib/dirty";
 import { srcSetFor } from "@/lib/photo";
 import { PhotoViewer, type ViewerPhoto } from "@/components/photo-viewer";
 
@@ -55,9 +56,9 @@ function Remove({ name, onClick }: { name: string; onClick: () => void }) {
       type="button"
       aria-label={`Remove ${name}`}
       onClick={onClick}
-      className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-[var(--text-3)] hover:bg-[var(--surface-2)] hover:text-[var(--destructive)]"
+      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center text-[var(--text-3)] hover:bg-[var(--surface-2)] hover:text-[var(--destructive)]"
     >
-      <Trash size={12} aria-hidden="true" />
+      <Trash size={13} aria-hidden="true" />
     </button>
   );
 }
@@ -147,6 +148,29 @@ export function ComposerScreen({
   const photos = useMemo(() => draft.files.filter((file) => isPhoto(file.mime)), [draft.files]);
   const plainFiles = useMemo(() => draft.files.filter((file) => !isPhoto(file.mime)), [draft.files]);
   const activeTab = tab === "photos" && photos.length === 0 ? "text" : tab === "files" && plainFiles.length === 0 ? "text" : tab;
+
+  const photoBytes = photos.reduce((sum, file) => sum + (file.upload?.size ?? file.size), 0);
+  const fileBytes = plainFiles.reduce((sum, file) => sum + file.size, 0);
+
+  // The row this editor opened, in the draft's units. Save is dead until something differs from it.
+  const baseline = useMemo(
+    () => (mode === "edit" && initial ? shapeOfPaste(initial) : null),
+    // The row only changes when the server says so; a live event is not a reason to reset the baseline.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, initial?.slug, initial?.updatedAt],
+  );
+  const dirty = isDirty(draft, baseline);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const discard = () => {
+    setConfirmDiscard(false);
+    persistence.clear();
+    if (mode === "edit" && initial) load(initial);
+    else reset();
+    setTab("text");
+    setFieldErrors([]);
+    toast("Discarded");
+  };
 
   const chooseView = (next: PhotoView) => {
     setView(next);
@@ -425,9 +449,6 @@ export function ComposerScreen({
       badge: {
         label: qualityLabel(file.encode, quality),
         onClick: file.file ? () => setOneQuality(file, quality === "efficient" ? "original" : "efficient") : undefined,
-        hint: file.file
-          ? "Efficient re-encodes to 2048 px before upload; Original sends the file as it is. Switching keeps both, so it is reversible until the paste is saved."
-          : "The stored copy. The original was not kept when this paste was saved, so it cannot be sent again as is.",
       },
       action: <Remove name={file.name} onClick={() => removeFile(file.key)} />,
       status: <StageStrip state={file.stage} progress={file.progress} onRetry={retry} />,
@@ -450,10 +471,10 @@ export function ComposerScreen({
     size: file.upload?.size ?? file.size,
   }));
 
-  const tabs = [
-    { id: "text" as const, label: "Text" },
-    ...(photos.length > 0 ? [{ id: "photos" as const, label: `Photos ${photos.length}` }] : []),
-    ...(plainFiles.length > 0 ? [{ id: "files" as const, label: `Files ${plainFiles.length}` }] : []),
+  const tabs: Array<{ id: "text" | "photos" | "files"; label: string; count?: number }> = [
+    { id: "text", label: "Text" },
+    ...(photos.length > 0 ? [{ id: "photos" as const, label: "Photos", count: photos.length }] : []),
+    ...(plainFiles.length > 0 ? [{ id: "files" as const, label: "Files", count: plainFiles.length }] : []),
   ];
 
   return (
@@ -513,6 +534,15 @@ export function ComposerScreen({
                 Cancel
               </Link>
             ) : null}
+            {dirty ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDiscard(true)}
+                className="inline-flex h-8 cursor-pointer items-center border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--destructive)]"
+              >
+                Discard
+              </button>
+            ) : null}
             {/* Attaching lives beside the title, where it has always been: one tap, from anywhere. */}
             <button
               type="button"
@@ -571,8 +601,8 @@ export function ComposerScreen({
             data-section="composer-card"
             className="flex h-[46dvh] flex-col border border-[var(--border)] bg-[var(--surface)] lg:h-[420px]"
           >
-            <div className="flex h-10 shrink-0 items-end justify-between gap-3 border-b border-[var(--border)] px-2">
-              <div role="tablist" aria-label="Paste content" className="flex h-10 items-end gap-0.5">
+            <div className="flex h-10 shrink-0 items-stretch justify-between gap-3 border-b border-[var(--border)] pl-2 pr-2">
+              <div role="tablist" aria-label="Paste content" className="flex items-stretch gap-0.5">
                 {tabs.map((item) => {
                   const selected = activeTab === item.id;
                   return (
@@ -582,29 +612,30 @@ export function ComposerScreen({
                       role="tab"
                       aria-selected={selected}
                       onClick={() => setTab(item.id)}
-                      className={`relative h-9 cursor-pointer px-2.5 text-xs ${
+                      className={`relative flex cursor-pointer items-center gap-1.5 px-2 text-xs ${
                         selected
                           ? "text-[var(--foreground)] after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-[var(--foreground)] after:content-['']"
                           : "text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
                       }`}
                     >
                       {item.label}
+                      {item.count !== undefined ? (
+                        <span className="min-w-4 border border-[var(--border-strong)] px-1 text-center font-mono text-[10px] leading-4 tabular-nums text-[var(--text-3)]">
+                          {item.count}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
               </div>
-              <span className="flex h-10 items-center gap-1 pb-1">
+              <span className="flex items-center gap-1">
                 {activeTab === "text" ? (
                   <>
-                    <span className="px-1 text-xs tabular-nums text-[var(--text-2)]">
+                    <span className="flex items-center gap-1.5 pr-1 text-xs tabular-nums text-[var(--text-2)]">
+                      <span>{languageLabel(detected)}</span>
                       {draft.language === "auto" ? (
-                        <>
-                          {languageLabel(detected)}
-                          <span aria-hidden="true" className="text-[var(--text-3)]"> · Auto</span>
-                        </>
-                      ) : (
-                        languageLabel(detected)
-                      )}
+                        <span className="text-[var(--text-3)]">· Auto</span>
+                      ) : null}
                     </span>
                     <button
                       type="button"
@@ -616,35 +647,30 @@ export function ComposerScreen({
                       Wrap
                     </button>
                     {hasText ? (
-                      <span className="px-2 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-3)]">
+                      <span className="px-1 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-3)]">
                         UTF-8
                       </span>
                     ) : null}
                   </>
-                ) : (
-                  <>
-                    <ToggleGroup
-                      value={view}
-                      options={[
-                        {
-                          value: "compact" as const,
-                          label: <SquaresFour size={14} aria-hidden="true" />,
-                          ariaLabel: "Compact photos",
-                        },
-                        {
-                          value: "preview" as const,
-                          label: <ImageSquare size={14} aria-hidden="true" />,
-                          ariaLabel: "Preview photos",
-                        },
-                      ]}
-                      onChange={chooseView}
-                    />
-                    <InfoTip
-                      text="Compact: three or four per row. Preview: one photo per row, larger."
-                      label="About the photo view"
-                    />
-                  </>
-                )}
+                ) : null}
+                {activeTab === "photos" ? (
+                  <ToggleGroup
+                    value={view}
+                    options={[
+                      {
+                        value: "compact" as const,
+                        label: <SquaresFour size={14} aria-hidden="true" />,
+                        ariaLabel: "Compact photos",
+                      },
+                      {
+                        value: "preview" as const,
+                        label: <ImageSquare size={14} aria-hidden="true" />,
+                        ariaLabel: "Preview photos",
+                      },
+                    ]}
+                    onChange={chooseView}
+                  />
+                ) : null}
               </span>
             </div>
 
@@ -675,12 +701,29 @@ export function ComposerScreen({
             </div>
 
             <div className="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-[var(--border)] px-3 text-[11px] tabular-nums text-[var(--text-3)]">
-              <span aria-label={`${counts.lines} lines, ${bytes(counts.textBytes)}`}>
-                {counts.lines} {counts.lines === 1 ? "line" : "lines"} · {bytes(counts.textBytes)}
-              </span>
               <span>
-                {bytes(counts.textBytes + counts.fileBytes)}
-                {counts.fileBytes > 0 ? " total" : null}
+                {activeTab === "text"
+                  ? `${counts.lines} ${counts.lines === 1 ? "line" : "lines"} · ${bytes(counts.textBytes)}`
+                  : activeTab === "photos"
+                    ? `${photos.length} ${photos.length === 1 ? "photo" : "photos"} · ${bytes(photoBytes)}`
+                    : `${plainFiles.length} ${plainFiles.length === 1 ? "file" : "files"} · ${bytes(fileBytes)}`}
+              </span>
+              <span className="flex items-center gap-2">
+                {activeTab !== "text" ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      (activeTab === "photos" ? photos : plainFiles).forEach((file) => removeFile(file.key))
+                    }
+                    className="h-7 cursor-pointer px-1 text-[11px] text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
+                  >
+                    Clear
+                  </button>
+                ) : null}
+                <span>
+                  {bytes(counts.textBytes + counts.fileBytes)}
+                  {counts.fileBytes > 0 ? " total" : null}
+                </span>
               </span>
             </div>
           </section>
@@ -696,15 +739,19 @@ export function ComposerScreen({
             ctaLabel={staging ? `Uploading ${staging.done}/${staging.total}` : commitLabel}
             ctaIcon={mode === "edit" ? <FloppyDisk size={16} /> : <Plus size={16} weight="bold" />}
             onSubmit={() => void submit()}
-            onClearFiles={() => {
-              for (const file of draft.files) removeFile(file.key);
-            }}
+            disabled={!dirty}
             locked={initial?.locked}
             errors={fieldErrors}
-            expiryChoices={(config?.expiry_choices ?? []).map((choice) => ({
-              value: choice.seconds,
-              label: choice.seconds === 0 ? null : choice.label,
-            }))}
+            // Undefined while the config is in flight, so the four built-in presets hold the row's
+            // height instead of collapsing to nothing and shifting the page when it lands.
+            expiryChoices={
+              config
+                ? config.expiry_choices.map((choice) => ({
+                    value: choice.seconds,
+                    label: choice.seconds === 0 ? null : choice.label,
+                  }))
+                : undefined
+            }
             publicLinks={config?.public_links ?? false}
             burnEnabled={config?.burn_enabled ?? true}
             passwordRequired={config?.password_required ?? false}
@@ -724,6 +771,19 @@ export function ComposerScreen({
       </div>
 
       <PhotoViewer photos={viewerPhotos} index={viewer} onClose={() => setViewer(null)} onIndex={setViewer} />
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="Discard these changes?"
+        body={
+          mode === "edit"
+            ? "The editor goes back to what is stored, and the local copy of this draft is deleted."
+            : "The draft and its attachments are deleted."
+        }
+        confirmLabel="Discard"
+        danger
+        onConfirm={discard}
+        onCancel={() => setConfirmDiscard(false)}
+      />
     </PageContainer>
   );
 }

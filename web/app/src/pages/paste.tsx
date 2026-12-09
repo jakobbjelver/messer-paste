@@ -356,22 +356,22 @@ export function PastePage() {
     width: file.width,
     height: file.height,
     bytes: file.size,
-    badge:
-      file.origin === "efficient"
-        ? {
-            label: "Efficient",
-            hint: "Re-encoded to 2048 px before upload; the original resolution was not sent.",
-          }
-        : undefined,
-    action: <DownloadLink href={api.fileUrl(paste.slug, file.id, true)} name={file.name} label={`Download ${file.name}`} />,
+    badge: file.origin === "efficient" ? { label: "Efficient" } : undefined,
   }));
 
   const fileItems: FileItem[] = others.map((file) => ({
     key: file.id,
     name: file.name,
+    mime: file.mime,
     bytes: file.size,
     href: api.fileUrl(paste.slug, file.id),
-    action: <DownloadLink href={api.fileUrl(paste.slug, file.id, true)} name={file.name} label={`Download ${file.name}`} />,
+    action: (
+      <DownloadLink
+        href={api.fileUrl(paste.slug, file.id, true)}
+        name={file.name}
+        label={`Download ${file.name}`}
+      />
+    ),
   }));
 
   const viewerPhotos: ViewerPhoto[] = images.map((file) => ({
@@ -453,7 +453,7 @@ export function PastePage() {
       {/* Photos and files are peers, and neither is a row list: the same grids the composer draws,
           so what was attached and what is stored read as the same object. */}
       {images.length > 0 ? (
-        <section data-section="photos" className="border border-[var(--border)] bg-[var(--surface)] p-2.5">
+        <section data-section="photos" className="border border-[var(--border)] bg-[var(--surface)] p-2">
           <SectionHeader label="Photos" meta={`${images.length} · ${bytes(imageBytes)}`}>
             <ToggleGroup
               value={view}
@@ -483,7 +483,7 @@ export function PastePage() {
       {others.length > 0 ? (
         <section
           data-section="files"
-          className={`border border-[var(--border)] bg-[var(--surface)] p-2.5 ${images.length > 0 ? "mt-3" : ""}`}
+          className={`border border-[var(--border)] bg-[var(--surface)] p-2 ${images.length > 0 ? "mt-3" : ""}`}
         >
           <SectionHeader label="Files" meta={`${others.length} · ${bytes(otherBytes)}`} />
           <FileGrid items={fileItems} />

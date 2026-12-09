@@ -74,7 +74,7 @@ export function PasteOptions({
   ctaLabel,
   ctaIcon,
   onSubmit,
-  onClearFiles,
+  disabled = false,
   locked,
   errors = [],
   expiryChoices = EXPIRY,
@@ -91,7 +91,8 @@ export function PasteOptions({
   ctaLabel: string;
   ctaIcon?: ReactNode;
   onSubmit: () => void;
-  onClearFiles: () => void;
+  /** Nothing has changed since the row was loaded: the CTA is dead. */
+  disabled?: boolean;
   /** The stored paste has a password. Only the owner sees this, and never the password itself. */
   locked?: boolean;
   errors?: FieldError[];
@@ -104,7 +105,6 @@ export function PasteOptions({
   onPhotoQuality?: (quality: PhotoQuality) => void;
 }) {
   const [reveal, setReveal] = useState(false);
-  const fileBytes = draft.files.reduce((total, file) => total + file.size, 0);
   const expiresAt =
     draft.expiresIn > 0 ? Math.round(Date.now() / 1000) + draft.expiresIn : null;
   const errorFor = (field: FieldError["field"]) =>
@@ -122,26 +122,6 @@ export function PasteOptions({
   return (
     <aside className="flex min-h-0 flex-col border-t border-[var(--border)] lg:border-l lg:border-t-0">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {draft.files.length > 0 ? (
-          <Section label="Files">
-            <div className="flex h-8 items-center justify-between gap-2 border border-[var(--border-strong)] bg-[var(--surface)] px-2.5">
-              <span className="truncate text-xs tabular-nums text-[var(--text-2)]">
-                {draft.files.length} {draft.files.length === 1 ? "file" : "files"} ·{" "}
-                {fileBytes > 1024 * 1024
-                  ? `${(fileBytes / 1024 / 1024).toFixed(1)} MB`
-                  : `${Math.max(1, Math.round(fileBytes / 1024))} KB`}
-              </span>
-              <button
-                type="button"
-                onClick={onClearFiles}
-                className="h-7 cursor-pointer px-1.5 text-xs text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
-              >
-                Clear
-              </button>
-            </div>
-          </Section>
-        ) : null}
-
         <Section label="Language">
           <Select
             value={draft.language}
@@ -167,15 +147,15 @@ export function PasteOptions({
 
         {(() => {
           // Photos are as much a part of what is being sent as the text, so their quality is a main
-          // option, not a control buried in the photo pane. Switching converts what is already there.
+          // option, not a control buried in the photo pane. Only a photo that still holds its file can
+          // be converted: a saved photo's bytes are what they are, so with none convertible there is
+          // no choice to offer and the section is not drawn at all.
           const photos = draft.files.filter((file) => file.mime.startsWith("image/"));
-          if (photos.length === 0 || !onPhotoQuality) return null;
+          const convertible = photos.filter((file) => file.file);
+          if (convertible.length === 0 || !onPhotoQuality) return null;
           const photoBytes = photos.reduce((total, file) => total + (file.upload?.size ?? file.size), 0);
           return (
-            <Section
-              label="Photos"
-              tip="Efficient re-encodes each photo to 2048 px in the browser before it is sent, and drops its EXIF. Original sends the file exactly as it is. Switching converts the photos already attached."
-            >
+            <Section label="Photos">
               <ToggleGroup
                 value={draft.photoQuality}
                 options={[
@@ -185,7 +165,9 @@ export function PasteOptions({
                 onChange={(next) => onPhotoQuality(next)}
               />
               <span className="text-[10.5px] tabular-nums text-[var(--text-3)]">
-                {photos.length} {photos.length === 1 ? "photo" : "photos"} · {bytes(photoBytes)}
+                {convertible.length < photos.length
+                  ? `${convertible.length} new of ${photos.length} · ${bytes(photoBytes)}`
+                  : `${photos.length} ${photos.length === 1 ? "photo" : "photos"} · ${bytes(photoBytes)}`}
               </span>
             </Section>
           );
@@ -397,7 +379,7 @@ export function PasteOptions({
         <button
           type="button"
           id="commit"
-          disabled={readOnly || pending || (!draft.text.trim() && draft.files.length === 0)}
+          disabled={readOnly || pending || disabled}
           onClick={onSubmit}
           className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 bg-[var(--primary)] px-2.5 sm:justify-start text-sm font-medium text-[var(--primary-foreground)] transition-colors duration-150 hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:border disabled:border-[var(--border-strong)] disabled:bg-[var(--surface-2)] disabled:text-[var(--text-3)]"
         >
