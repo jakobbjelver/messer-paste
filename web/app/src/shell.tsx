@@ -1,11 +1,11 @@
 import { useState, type ComponentType } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { ClipboardText, GearSix, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { ClipboardText, MagnifyingGlass, X } from "@phosphor-icons/react";
 
 import { useTrailRecorder } from "@/components/back";
 
 import { AppShell, type NavItem } from "@/components/ui/app-shell";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { HeaderActions } from "@/components/ui/header-actions";
 import { GlobalSearch } from "@/components/global-search";
 import { SessionExpired } from "@/components/session-expired";
 import { LiveContext, useLiveEvents } from "@/hooks/use-live-events";
@@ -76,21 +76,13 @@ export function Shell() {
                   </button>
                 </>
               ) : null}
-              {isPublic ? null : (
-                <Link
-                  to="/settings"
-                  aria-label="Settings"
-                  aria-current={pathname === "/settings" ? "page" : undefined}
-                  className={`grid size-8 place-items-center ${
-                    pathname === "/settings"
-                      ? "text-[var(--foreground)]"
-                      : "text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
-                  }`}
-                >
-                  <GearSix size={16} aria-hidden="true" />
-                </Link>
-              )}
-              <ThemeToggle dark={dark} onToggle={toggle} />
+              <HeaderActions
+                settings={isPublic ? undefined : { href: "/settings" }}
+                active={pathname}
+                dark={dark}
+                onToggleTheme={toggle}
+                linkComponent={linkComponent}
+              />
             </>
           }
           footer={
