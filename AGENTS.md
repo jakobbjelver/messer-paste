@@ -48,10 +48,11 @@ polling.
   an unknown method is `404` too, so the route table cannot be probed.
 - **Secrets are `0600` files** beside the database, created on first boot. Never in the environment,
   never in git.
-- **No service worker.** The app is an ordinary page: every navigation reaches Cloudflare Access, so
-  an expired session is redirected to the login. A precached shell answered the launch before the
-  edge and forced a manual "Sign in again" on every visit — do not add a manifest, worker or iOS
-  standalone meta (`PROJECT.yaml` has `pwa: false`).
+- **No app service worker.** The app is an ordinary page: every navigation reaches Cloudflare Access,
+  so an expired session is redirected to the login. A precached shell answered the launch before the
+  edge and forced a manual "Sign in again" on every visit — do not add a manifest, an app worker or
+  iOS standalone meta (`PROJECT.yaml` has `pwa: false`). `web/app/public/sw.js` is a sunset worker
+  only: it unregisters old installs and deletes their caches.
 
 ## Commands
 

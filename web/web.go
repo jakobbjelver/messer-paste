@@ -38,8 +38,13 @@ func handlerFor(fsys fs.FS) http.Handler {
 		}
 		if f, err := fsys.Open(clean); err == nil {
 			_ = f.Close()
-			if strings.HasPrefix(clean, "assets/") {
+			switch {
+			case strings.HasPrefix(clean, "assets/"):
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			case clean == "sw.js":
+				// The sunset worker that unregisters an old install; an update check must never get
+				// a cached copy of it.
+				w.Header().Set("Cache-Control", "no-cache")
 			}
 			files.ServeHTTP(w, r)
 			return
