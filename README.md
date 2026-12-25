@@ -56,7 +56,7 @@ there instead of snapping to the default.
 | **Efficient photos** | a 2048 px JPEG in the browser, or the original — chosen per photo, marked on the photo, recorded on the row |
 | **Archive** | search titles, filenames and bodies, with the matching fragment |
 | **Live** | a new paste appears in every open tab without polling |
-| **Phone** | installable; the shell opens offline, the archive never lies |
+| **Phone** | the same app, sized for 390 px — a browser tab, so Access redirects an expired session itself |
 
 | Variable | Default | |
 |---|---|---|

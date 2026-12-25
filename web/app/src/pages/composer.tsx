@@ -324,7 +324,7 @@ export function ComposerScreen({
         setFieldErrors([{ field: error.field as FieldError["field"], message: error.message }]);
         toast.error("Could not save the paste", { description: error.message });
       } else if (isSessionExpiredError(error)) {
-        // The banner says what to do; this only stops the old vague sentence from lying about it.
+        // The reload follows at once; this only stops the old vague sentence from lying about it.
         toast.error("Could not save the paste", { description: "Your Access session expired." });
       } else if (error instanceof ApiError && error.code === "E_UPLOAD_CUT") {
         // 408 is the connection, not the file: the same bytes are worth another try.

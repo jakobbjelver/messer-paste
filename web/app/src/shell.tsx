@@ -7,7 +7,6 @@ import { useTrailRecorder } from "@/components/back";
 import { AppShell, type NavItem } from "@/components/ui/app-shell";
 import { HeaderActions } from "@/components/ui/header-actions";
 import { GlobalSearch } from "@/components/global-search";
-import { SessionExpired } from "@/components/session-expired";
 import { LiveContext, useLiveEvents } from "@/hooks/use-live-events";
 import { useTheme } from "@/hooks/use-theme";
 import { useConfig, useIsPublicHost } from "@/hooks/use-config";
@@ -106,7 +105,6 @@ export function Shell() {
               </button>
             </div>
           ) : null}
-          {isPublic ? null : <SessionExpired />}
           {isPublic && !publicReady ? (
             <div className="mx-auto w-full max-w-[var(--shell)] px-4 py-16 md:px-8">
               <div className="border border-[var(--border)] bg-[var(--surface)] px-6 py-10 text-center">

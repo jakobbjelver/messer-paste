@@ -1,38 +1,23 @@
-import { readFileSync } from "node:fs";
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api, isSessionExpiredError } from "@/api";
-import {
-  REAUTH_PATH,
-  isSessionExpired,
-  markSessionExpired,
-  resetSession,
-  subscribeSession,
-} from "@/lib/session";
+import { markSessionExpired, resetSession } from "@/lib/session";
 
-afterEach(() => resetSession());
+afterEach(() => {
+  resetSession();
+  vi.unstubAllGlobals();
+});
 
 describe("session expiry", () => {
-  it("flips once and notifies its listeners once", () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeSession(listener);
+  it("reloads the page once, not once per refused call", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("window", { location: { reload } });
 
-    expect(isSessionExpired()).toBe(false);
     markSessionExpired();
     markSessionExpired();
     markSessionExpired();
 
-    expect(isSessionExpired()).toBe(true);
-    expect(listener).toHaveBeenCalledTimes(1);
-    unsubscribe();
-  });
-
-  it("stops notifying a listener that left", () => {
-    const listener = vi.fn();
-    subscribeSession(listener)();
-    markSessionExpired();
-    expect(listener).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("is not confused with the app's own 401", () => {
@@ -42,7 +27,9 @@ describe("session expiry", () => {
     expect(isSessionExpiredError(new Error("Load failed"))).toBe(false);
   });
 
-  it("reads Access's flat error body and marks the session", async () => {
+  it("reads Access's flat error body and reloads the page", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("window", { location: { reload } });
     // Exactly what the edge answers a browser with no session: a 401 whose `error` is a string.
     vi.stubGlobal(
       "fetch",
@@ -66,12 +53,13 @@ describe("session expiry", () => {
     }
 
     expect(isSessionExpiredError(caught)).toBe(true);
-    expect(isSessionExpired()).toBe(true);
     expect((caught as ApiError).message).toBe("Missing or invalid access token");
-    vi.unstubAllGlobals();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the app's own 401 alone", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("window", { location: { reload } });
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -92,20 +80,6 @@ describe("session expiry", () => {
 
     expect((caught as ApiError).code).toBe("E_LOCKED");
     expect(isSessionExpiredError(caught)).toBe(false);
-    expect(isSessionExpired()).toBe(false);
-    vi.unstubAllGlobals();
-  });
-
-  it("keeps the worker's hands off the reauth path and the Access callback", () => {
-    // The recovery only works if the navigation reaches the edge instead of the precached shell.
-    const config = readFileSync(new URL("../../vite.config.ts", import.meta.url), "utf8");
-    const denylist = /navigateFallbackDenylist:\s*\[([^\]]*)\]/.exec(config)?.[1] ?? "";
-
-    expect(REAUTH_PATH).toBe("/reauth");
-    expect(denylist).toContain(REAUTH_PATH.slice(1));
-    // Access sets `CF_Authorization` at /cdn-cgi/access/authorized and then redirects back. Served
-    // from the precache, that hop never sets a cookie: the login looks like it did nothing and the
-    // banner comes straight back, which is what a phone reported.
-    expect(denylist).toContain("cdn-cgi");
+    expect(reload).not.toHaveBeenCalled();
   });
 });

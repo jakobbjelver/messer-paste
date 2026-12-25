@@ -21,7 +21,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Loader } from "@/components/ui/loader";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InstallHint } from "@/components/install-hint";
 import { useLive } from "@/hooks/use-live-events";
 import { ago, bytes, expiringSoon, remaining } from "@/lib/format";
 
@@ -195,8 +194,6 @@ export function RecentPage() {
         }
       />
 
-      <InstallHint />
-
       {list.isLoading ? (
         <div className="grid min-h-[320px] place-items-center border border-[var(--border)] bg-[var(--surface)]">
           <Loader label="Reading the archive" />
@@ -204,7 +201,7 @@ export function RecentPage() {
       ) : list.isError ? (
         <p className="text-sm text-[var(--destructive)]">
           {isSessionExpiredError(list.error)
-            ? "This device has no Access session. Sign in above."
+            ? "Your Access session expired — reloading to sign you in."
             : "The archive could not be loaded."}
         </p>
       ) : rows.length === 0 ? (

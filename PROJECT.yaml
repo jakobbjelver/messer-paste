@@ -36,7 +36,7 @@ dev:
 
 visibility: "public"             # public | private
 contributions: "closed"           # closed | open — no pull requests; issues and discussions stay off
-pwa: true                         # installable surface: manifest, icons, worker
+pwa: false                        # decided 2026-12-25: no installable surface — a cached shell hid the Access login; do not add manifest/worker/iOS standalone meta
 settings: true                    # a settings page and GET/PATCH /api/v1/settings
 
 health: "/healthz"
