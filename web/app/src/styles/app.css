@@ -168,6 +168,11 @@
 [data-sonner-toast] [data-description] {
   color: var(--text-2) !important;
 }
+/* sonner's own sheet gives the action button a 4 px radius at a specificity the class in Toaster
+   cannot beat; an action toast is square like every other surface. */
+[data-sonner-toast] [data-button] {
+  border-radius: 0 !important;
+}
 
 /* Keycaps inside a primary button: the recipe's 10.5px/5px is too wide next to a label with an icon. */
 .m-kbd--tight {
